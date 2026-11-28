@@ -1,0 +1,51 @@
+"""Hand-calculated tests for 2x2 learning-retention matrix, NA edge cases, McNemar, and bootstrap CIs."""
+
+from __future__ import annotations
+
+import pytest
+
+from finreason_lab.retention import compute_learning_retention, mcnemar_test, paired_bootstrap_ci
+
+
+def test_learning_retention_hand_calculated_and_zero_denom() -> None:
+    # 6 items:
+    # C0 = [1, 1, 1, 0, 0, 0]
+    # C1 = [1, 1, 0, 1, 0, 0]
+    # n11=2, n10=1, n01=1, n00=2 -> base_acc=0.5, trained_acc=0.5, delta=0.0
+    # G = 1 / (1+2) = 1/3, R = 2 / (2+1) = 2/3, F = 1/3
+    c0 = [True, True, True, False, False, False]
+    c1 = [True, True, False, True, False, False]
+    m = compute_learning_retention(c0, c1)
+    assert (m.n11, m.n10, m.n01, m.n00) == (2, 1, 1, 2)
+    assert m.baseline_acc == pytest.approx(0.5)
+    assert m.trained_acc == pytest.approx(0.5)
+    assert m.delta_acc == pytest.approx(0.0)
+    assert m.gain_rate_G == pytest.approx(1.0 / 3.0)
+    assert m.retention_rate_R == pytest.approx(2.0 / 3.0)
+    assert m.degradation_rate_F == pytest.approx(1.0 / 3.0)
+
+    # Zero denominator for R (all baseline wrong) -> R and F must be None (NA)
+    m_no_base = compute_learning_retention([0, 0, 0], [1, 0, 1])
+    assert m_no_base.retention_rate_R is None
+    assert m_no_base.degradation_rate_F is None
+    assert m_no_base.gain_rate_G == pytest.approx(2.0 / 3.0)
+
+    # Zero denominator for G (all baseline right) -> G must be None (NA)
+    m_all_base = compute_learning_retention([1, 1], [1, 0])
+    assert m_all_base.gain_rate_G is None
+    assert m_all_base.retention_rate_R == pytest.approx(0.5)
+
+
+def test_paired_bootstrap_cluster_and_mcnemar() -> None:
+    c0 = [1, 1, 0, 0, 1, 0, 0, 0]
+    c1 = [1, 1, 1, 1, 1, 1, 0, 0]
+    docs = ["docA", "docA", "docB", "docB", "docC", "docC", "docD", "docD"]
+
+    ci_item = paired_bootstrap_ci(c0, c1, cluster_ids=None, n_resamples=500, seed=42)
+    ci_cluster = paired_bootstrap_ci(c0, c1, cluster_ids=docs, n_resamples=500, seed=42)
+    assert ci_item["delta_acc"]["ci_low"] <= ci_item["delta_acc"]["mean"] <= ci_item["delta_acc"]["ci_high"]
+    assert ci_cluster["retention_rate_R"]["mean"] == pytest.approx(1.0)
+
+    mc = mcnemar_test(n10=0, n01=3)
+    assert mc["discordant"] == 3
+    assert mc["p_value"] == pytest.approx(0.25)

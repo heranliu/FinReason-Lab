@@ -1,0 +1,132 @@
+{
+  "repo_url": "https://github.com/LimexAILab/FINESSE-Bench.git",
+  "pinned_revision": "3ad5870a99a8598d2c8cae5746493adf9252da2a",
+  "checked_out_head": "3ad5870a99a8598d2c8cae5746493adf9252da2a",
+  "code_license": "Apache-2.0",
+  "dataset_license_header": "FINESSE-Bench Datasets License",
+  "repo_file_count": 720,
+  "finqa_related_paths_count": 124,
+  "sub_benchmarks_observed": {
+    "cfa_like_level_1": {
+      "count": 1069,
+      "mc_prompt_detected": 1069,
+      "single_letter_answer_count": 1069,
+      "exact_prompt_overlap_with_finqa_train": 0,
+      "excluded_from_ood_retention": false
+    },
+    "cfa_like_level_2": {
+      "count": 293,
+      "mc_prompt_detected": 293,
+      "single_letter_answer_count": 293,
+      "exact_prompt_overlap_with_finqa_train": 0,
+      "excluded_from_ood_retention": false
+    },
+    "cfa_like_level_3": {
+      "count": 318,
+      "mc_prompt_detected": 318,
+      "single_letter_answer_count": 318,
+      "exact_prompt_overlap_with_finqa_train": 0,
+      "excluded_from_ood_retention": false
+    },
+    "cfte_like_level_1": {
+      "count": 781,
+      "mc_prompt_detected": 781,
+      "single_letter_answer_count": 781,
+      "exact_prompt_overlap_with_finqa_train": 0,
+      "excluded_from_ood_retention": false
+    },
+    "cmt_like_level_2": {
+      "count": 251,
+      "mc_prompt_detected": 251,
+      "single_letter_answer_count": 251,
+      "exact_prompt_overlap_with_finqa_train": 0,
+      "excluded_from_ood_retention": false
+    },
+    "convfinqa": {
+      "count": 1488,
+      "mc_prompt_detected": 0,
+      "single_letter_answer_count": 0,
+      "exact_prompt_overlap_with_finqa_train": null,
+      "excluded_from_ood_retention": true
+    },
+    "finqa": {
+      "count": 1147,
+      "mc_prompt_detected": 0,
+      "single_letter_answer_count": 0,
+      "exact_prompt_overlap_with_finqa_train": null,
+      "excluded_from_ood_retention": true
+    },
+    "tatqa": {
+      "count": 1668,
+      "mc_prompt_detected": 108,
+      "single_letter_answer_count": 0,
+      "exact_prompt_overlap_with_finqa_train": 0,
+      "excluded_from_ood_retention": true
+    },
+    "Trading_derivatives": {
+      "count": 544,
+      "mc_prompt_detected": 4,
+      "single_letter_answer_count": 0,
+      "exact_prompt_overlap_with_finqa_train": 0,
+      "excluded_from_ood_retention": true
+    },
+    "Trading_TA": {
+      "count": 413,
+      "mc_prompt_detected": 12,
+      "single_letter_answer_count": 0,
+      "exact_prompt_overlap_with_finqa_train": 0,
+      "excluded_from_ood_retention": true
+    },
+    "VLigaBench-ru": {
+      "count": 324,
+      "mc_prompt_detected": 3,
+      "single_letter_answer_count": 0,
+      "exact_prompt_overlap_with_finqa_train": 0,
+      "excluded_from_ood_retention": true
+    }
+  },
+  "paper3_reported_778_breakdown": {
+    "CFA_Level_I": 117,
+    "CFA_Level_II": 110,
+    "CMT_Level_II": 117,
+    "VLigaBench_ru": 109,
+    "Trading_TA": 96,
+    "Trading_derivatives": 115,
+    "FinQA": 114,
+    "total": 778
+  },
+  "exclusion_policy": {
+    "excluded_sources": {
+      "finqa": "1147 items excluded — direct FinQA domain/source overlap (114 in Paper 3's 778 subset).",
+      "convfinqa": "1488 items excluded — conversational derivative of FinQA.",
+      "tatqa": "1668 items held separate for optional Stage 5 OOD table+text check.",
+      "VLigaBench-ru": "324 items excluded — Russian language outside English protocol scope.",
+      "Trading_TA_and_Trading_derivatives": "413 + 544 items excluded from primary objective scoring (predominantly open-ended answers requiring LLM judge)."
+    },
+    "clean_objective_ood_candidates": {
+      "cfa_like_level_1": "1069 MC items (single-letter discrete answers)",
+      "cfa_like_level_2": "293 MC items (single-letter discrete answers)",
+      "cmt_like_level_2": "251 MC items (single-letter discrete answers)",
+      "cfa_like_level_3_and_cfte_level_1": "Pending MC/open-ended answer-key audit before Stage 1 freeze"
+    },
+    "reporting_label": "FINESSE-clean/objective subset (never official full FINESSE-Bench score)"
+  },
+  "formal_test_version_plan": {
+    "finqa_public_test": {
+      "source": "czyssrs/FinQA@0f16e2867befa6840783e58be38c9efb9229d742 (dataset/test.json)",
+      "expected_count": 1147,
+      "stage0_read_access": "BLOCKED by permission boundary"
+    },
+    "gsm8k_main_test": {
+      "source": "openai/gsm8k@740312add88f781978c0658806c59bc2815b9866 (main test)",
+      "expected_count": 1319,
+      "stage0_read_access": "BLOCKED by permission boundary"
+    },
+    "mmlu_non_finance": {
+      "source": "cais/mmlu@c30699e8356da336a370243923dbaf21066bb9fe",
+      "target_count": "100-200 frozen non-finance items via conditional log-likelihood",
+      "stage0_read_access": "BLOCKED by permission boundary"
+    }
+  },
+  "readme_mentions_finqa": true
+}

@@ -1,0 +1,117 @@
+{
+  "finqa_revision": "0f16e2867befa6840783e58be38c9efb9229d742",
+  "finqa_license": "MIT",
+  "seed": 42,
+  "test_isolation_note": "official test.json was NOT downloaded or read during Stage 0 preparation.",
+  "train_audit": {
+    "total_records": 6251,
+    "unique_docs": 2110,
+    "within_split_question_doc_duplicates": 57,
+    "verified_valid_count": 5783,
+    "excluded_count": 468,
+    "verification_rate": 0.9251319788833786,
+    "unit_breakdown": {
+      "scalar_other": 2548,
+      "percent": 3508,
+      "currency": 75,
+      "boolean": 120
+    },
+    "exclusion_reasons": {
+      "program_vs_answer_mismatch": 427,
+      "table_target_not_found": 31,
+      "bool_discrepancy": 4,
+      "exe_ans_mismatch": 6
+    }
+  },
+  "dev_audit": {
+    "total_records": 883,
+    "unique_docs": 299,
+    "within_split_question_doc_duplicates": 7,
+    "verified_valid_count": 811,
+    "excluded_count": 72,
+    "verification_rate": 0.9184597961494904,
+    "unit_breakdown": {
+      "scalar_other": 371,
+      "percent": 492,
+      "currency": 10,
+      "boolean": 10
+    },
+    "exclusion_reasons": {
+      "program_vs_answer_mismatch": 61,
+      "table_target_not_found": 8,
+      "exe_ans_mismatch": 3
+    }
+  },
+  "cross_split_overlap": {
+    "shared_doc_ids_train_vs_dev": 0,
+    "shared_normalized_questions_train_vs_dev": 17
+  },
+  "manifests": {
+    "stage0_train_100_d1": {
+      "path": "data\\manifests\\stage0\\finqa_stage0_train_100_d1.jsonl",
+      "count": 100,
+      "sha256": "6a342b6ee9ff4d73f332bb897a4284f8d4715bdf6ba197901d7089dab1542d30"
+    },
+    "stage0_train_100_d2": {
+      "path": "data\\manifests\\stage0\\finqa_stage0_train_100_d2.jsonl",
+      "count": 100,
+      "sha256": "9afa30c7656a02048cd6d617c50f9544be11ce445493707eb0d42bf86a2ad476"
+    },
+    "stage0_dev_50": {
+      "path": "data\\manifests\\stage0\\finqa_stage0_dev_50.jsonl",
+      "count": 50,
+      "sha256": "11e4476a38d3b9e7e63e8b9279fec747ed4ac8a5e9a0481573a233902e7d6c8f"
+    },
+    "stage1_train_1000_ids": {
+      "path": "data\\manifests\\stage0\\finqa_stage1_train_1000_ids.json",
+      "count": 1000,
+      "sha256": "f478817de2c61b33fdcd0ffdc09ec3d25c1bc360c269ccc70e107703ee67990b"
+    },
+    "rl_reserved_300_ids": {
+      "path": "data\\manifests\\stage0\\finqa_rl_reserved_300_ids.json",
+      "count": 300,
+      "sha256": "731fd17e6643cb360867b4da3de7136c78b146ae6cbd019bfa578fc1bb964b53"
+    }
+  },
+  "token_length_audit": {
+    "tokenizer_available": true,
+    "oracle_d1_total_tokens": {
+      "count": 100,
+      "min": 135,
+      "p50": 196,
+      "p95": 398,
+      "max": 556,
+      "mean": 216.06,
+      "fit_1024": 1.0,
+      "fit_2048": 1.0,
+      "fit_4096": 1.0
+    },
+    "oracle_d2_total_tokens": {
+      "count": 100,
+      "min": 171,
+      "p50": 260,
+      "p95": 472,
+      "max": 623,
+      "mean": 276.81,
+      "fit_1024": 1.0,
+      "fit_2048": 1.0,
+      "fit_4096": 1.0
+    },
+    "context_prompt_tokens": {
+      "count": 100,
+      "min": 333,
+      "p50": 1001,
+      "p95": 1558,
+      "max": 1699,
+      "mean": 993.91,
+      "fit_1024": 0.54,
+      "fit_2048": 1.0,
+      "fit_4096": 1.0
+    },
+    "oracle_d2_non_truncated_rate_1024": 1.0,
+    "oracle_d2_non_truncated_rate_2048": 1.0,
+    "context_evidence_survival_rate_1024": 0.64,
+    "context_evidence_survival_rate_2048": 1.0,
+    "context_evidence_survival_rate_4096": 1.0
+  }
+}

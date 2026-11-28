@@ -1,0 +1,20 @@
+{
+  "status": "GPU validation pending",
+  "note": "No local CUDA GPU is available in this environment. Run notebooks/01_sft_smoke_test.ipynb on Colab GPU to populate real E00 Qwen/Qwen3-1.7B dev baseline metrics.",
+  "model_name_or_path": "Qwen/Qwen3-1.7B",
+  "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+  "manifest_path": "data/manifests/stage0/finqa_stage0_dev_50.jsonl",
+  "manifest_sha256": "11e4476a38d3b9e7e63e8b9279fec747ed4ac8a5e9a0481573a233902e7d6c8f",
+  "enable_thinking": false,
+  "generation_config": {
+    "max_new_tokens": 512,
+    "do_sample": false
+  },
+  "n_total": 50,
+  "n_correct": null,
+  "accuracy": null,
+  "parse_failure_rate": null,
+  "truncation_rate": null,
+  "gen_tokens_per_sec": null,
+  "peak_vram_mb": null
+}

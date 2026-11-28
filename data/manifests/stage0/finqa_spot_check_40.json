@@ -1,0 +1,288 @@
+{
+  "train_verified_20": [
+    {
+      "id": "BKR/2017/page_47.pdf-4",
+      "question": "what is the growth rate in brent oil prices from 2016 to 2017?",
+      "gold_answer": "24.0%",
+      "gold_program": "subtract(54.12, 43.64), divide(#0, 43.64)",
+      "d2_target": "Reasoning:\nStep 0: subtract(54.12, 43.64) = 10.48\nStep 1: divide(#0, 43.64) = 0.240147\nConvert ratio to percentage: 0.240147 * 100% = 24.01% (reference: 24.0%)\n<answer>24.0%</answer>"
+    },
+    {
+      "id": "IPG/2013/page_35.pdf-3",
+      "question": "for net cash provided by operating activities in 2013 , how much was lost due to the decrease in net income?",
+      "gold_answer": "$ 47.9 million",
+      "gold_program": "subtract(283.6, 235.7)",
+      "d2_target": "Reasoning:\nStep 0: subtract(283.6, 235.7) = 47.9\n<answer>$ 47.9 million</answer>"
+    },
+    {
+      "id": "MRO/2013/page_23.pdf-3",
+      "question": "of total proven undeveloped reserves , how much consisted of extensions discoveries and other additions?",
+      "gold_answer": "22.7%",
+      "gold_program": "divide(142, 627)",
+      "d2_target": "Reasoning:\nStep 0: divide(142, 627) = 0.226475\nConvert ratio to percentage: 0.226475 * 100% = 22.65% (reference: 22.7%)\n<answer>22.7%</answer>"
+    },
+    {
+      "id": "HWM/2015/page_94.pdf-2",
+      "question": "what is the percentage of the three acquired businesses , that were responsible for the 27% ( 27 % ) improvement in third-party sales?",
+      "gold_answer": "24.52%",
+      "gold_program": "divide(1310, 5342)",
+      "d2_target": "Reasoning:\nStep 0: divide(1310, 5342) = 0.245227\nConvert ratio to percentage: 0.245227 * 100% = 24.52% (reference: 24.52%)\n<answer>24.52%</answer>"
+    },
+    {
+      "id": "APD/2016/page_104.pdf-2",
+      "question": "considering the year 2017 , what is the lowest projected benefit payment value?",
+      "gold_answer": "45.7",
+      "gold_program": "table_min(2017, none)",
+      "d2_target": "Reasoning:\nStep 0: table_min(2017, none) = 45.7\n<answer>45.7</answer>"
+    },
+    {
+      "id": "GS/2018/page_134.pdf-3",
+      "question": "what is the percentage change in total financial assets from 2017 to 2018?",
+      "gold_answer": "15.5%",
+      "gold_program": "subtract(22181, 19201), divide(#0, 19201)",
+      "d2_target": "Reasoning:\nStep 0: subtract(22181, 19201) = 2980\nStep 1: divide(#0, 19201) = 0.1552\nConvert ratio to percentage: 0.1552 * 100% = 15.52% (reference: 15.5%)\n<answer>15.5%</answer>"
+    },
+    {
+      "id": "IPG/2014/page_37.pdf-2",
+      "question": "what is the percentage change in the total debt from 2013 to 2014?",
+      "gold_answer": "4.2%",
+      "gold_program": "subtract(1732.8, 1662.5), divide(#0, 1662.5)",
+      "d2_target": "Reasoning:\nStep 0: subtract(1732.8, 1662.5) = 70.3\nStep 1: divide(#0, 1662.5) = 0.0422857\nConvert ratio to percentage: 0.0422857 * 100% = 4.229% (reference: 4.2%)\n<answer>4.2%</answer>"
+    },
+    {
+      "id": "MKTX/2011/page_43.pdf-2",
+      "question": "for the period from april 1 2011 to june 30 2011 , what was the difference between high and low stock price?",
+      "gold_answer": "4.22",
+      "gold_program": "subtract(25.22, 21.00)",
+      "d2_target": "Reasoning:\nStep 0: subtract(25.22, 21.00) = 4.22\n<answer>4.22</answer>"
+    },
+    {
+      "id": "GIS/2019/page_38.pdf-1",
+      "question": "what was the total value of progresso before the impairment charge?",
+      "gold_answer": "462.1",
+      "gold_program": "add(132.1, 330.0)",
+      "d2_target": "Reasoning:\nStep 0: add(132.1, 330.0) = 462.1\n<answer>462.1</answer>"
+    },
+    {
+      "id": "VLO/2016/page_23.pdf-1",
+      "question": "for the quarter ended december 31 , 2016 what was the percent of the total number of shares purchased in november",
+      "gold_answer": "25.1%",
+      "gold_program": "divide(667644, 2660485)",
+      "d2_target": "Reasoning:\nStep 0: divide(667644, 2660485) = 0.250948\nConvert ratio to percentage: 0.250948 * 100% = 25.09% (reference: 25.1%)\n<answer>25.1%</answer>"
+    },
+    {
+      "id": "IP/2006/page_84.pdf-3",
+      "question": "in 2006 what was the ratio of the curtailment losses to the termination benefits",
+      "gold_answer": "",
+      "gold_program": "divide(14.3, 18.6)",
+      "d2_target": "Reasoning:\nStep 0: divide(14.3, 18.6) = 0.768817\n<answer>0.76882</answer>"
+    },
+    {
+      "id": "VRTX/2005/page_117.pdf-2",
+      "question": "what was the change in the 2 discretionary matching contributions from 2004 to 2005 in millions",
+      "gold_answer": "402",
+      "gold_program": "subtract(2894, 2492)",
+      "d2_target": "Reasoning:\nStep 0: subtract(2894, 2492) = 402\n<answer>402</answer>"
+    },
+    {
+      "id": "STT/2008/page_73.pdf-4",
+      "question": "what percent increase did the united kingdom cross border outstandings experience between 2006 and 2008?",
+      "gold_answer": "5.51%",
+      "gold_program": "subtract(5836, 5531), divide(#0, 5531)",
+      "d2_target": "Reasoning:\nStep 0: subtract(5836, 5531) = 305\nStep 1: divide(#0, 5531) = 0.0551437\nConvert ratio to percentage: 0.0551437 * 100% = 5.514% (reference: 5.51%)\n<answer>5.51%</answer>"
+    },
+    {
+      "id": "AAPL/2014/page_78.pdf-1",
+      "question": "what percentage of future minimum lease payments under noncancelable operating leases are due after 2019?",
+      "gold_answer": "38%",
+      "gold_program": "divide(1877, 4987)",
+      "d2_target": "Reasoning:\nStep 0: divide(1877, 4987) = 0.376379\nConvert ratio to percentage: 0.376379 * 100% = 37.64% (reference: 38%)\n<answer>38%</answer>"
+    },
+    {
+      "id": "CDW/2014/page_55.pdf-1",
+      "question": "if you held 1000 shares on may 30 , 2014 , how much would you receive in dividends?",
+      "gold_answer": "42.5",
+      "gold_program": "multiply(0.0425, 1000)",
+      "d2_target": "Reasoning:\nStep 0: multiply(0.0425, 1000) = 42.5\n<answer>42.5</answer>"
+    },
+    {
+      "id": "AOS/2003/page_23.pdf-1",
+      "question": "what was the percentage change in research and development costs between 2001 and 2002?",
+      "gold_answer": "10%",
+      "gold_program": "subtract(30.4, 27.6), divide(#0, 27.6)",
+      "d2_target": "Reasoning:\nStep 0: subtract(30.4, 27.6) = 2.8\nStep 1: divide(#0, 27.6) = 0.101449\nConvert ratio to percentage: 0.101449 * 100% = 10.14% (reference: 10%)\n<answer>10%</answer>"
+    },
+    {
+      "id": "AAPL/2012/page_71.pdf-3",
+      "question": "what was the percentage change in rent expense under operating leases from 2011 to 2012?",
+      "gold_answer": "44%",
+      "gold_program": "subtract(488, 338), divide(#0, 338)",
+      "d2_target": "Reasoning:\nStep 0: subtract(488, 338) = 150\nStep 1: divide(#0, 338) = 0.443787\nConvert ratio to percentage: 0.443787 * 100% = 44.38% (reference: 44%)\n<answer>44%</answer>"
+    },
+    {
+      "id": "ILMN/2008/page_87.pdf-3",
+      "question": "what percentage of total revenue in 2008 came from the united kingdom region?",
+      "gold_answer": "12%",
+      "gold_program": "divide(67973, 573225)",
+      "d2_target": "Reasoning:\nStep 0: divide(67973, 573225) = 0.11858\nConvert ratio to percentage: 0.11858 * 100% = 11.86% (reference: 12%)\n<answer>12%</answer>"
+    },
+    {
+      "id": "RSG/2009/page_78.pdf-2",
+      "question": "what was the percentage decline in the cash provided by operating activities from 2007 to 2008",
+      "gold_answer": "-23%",
+      "gold_program": "subtract(512.2, 661.3), divide(#0, 661.3)",
+      "d2_target": "Reasoning:\nStep 0: subtract(512.2, 661.3) = -149.1\nStep 1: divide(#0, 661.3) = -0.225465\nConvert ratio to percentage: -0.225465 * 100% = -22.55% (reference: -23%)\n<answer>-23%</answer>"
+    },
+    {
+      "id": "SLB/2003/page_57.pdf-2",
+      "question": "what was amount of shares issued to directors during the period?",
+      "gold_answer": "11800",
+      "gold_program": "add(4800, 3500), add(#0, 3500)",
+      "d2_target": "Reasoning:\nStep 0: add(4800, 3500) = 8300\nStep 1: add(#0, 3500) = 11800\n<answer>11800</answer>"
+    }
+  ],
+  "dev_verified_15": [
+    {
+      "id": "BLL/2007/page_35.pdf-4",
+      "question": "including the shares repurchased under the december 2007 repo agreement , what was the total authorized shares ( in millions ) eligible for repurchase under the january 23 , 2008 repurchase authorization?\\\\n\\\\n",
+      "gold_answer": "12.675",
+      "gold_program": "divide(675000, const_1000000), add(#0, 12)",
+      "d2_target": "Reasoning:\nStep 0: divide(675000, const_1000000) = 0.675\nStep 1: add(#0, 12) = 12.675\n<answer>12.675</answer>"
+    },
+    {
+      "id": "PPG/2011/page_70.pdf-2",
+      "question": "what was the increase for the maximum company match on january 1 , 2011?",
+      "gold_answer": "1%",
+      "gold_program": "multiply(50%, 6%), multiply(75%, 6%), subtract(#1, #0)",
+      "d2_target": "Reasoning:\nStep 0: multiply(50%, 6%) = 0.03\nStep 1: multiply(75%, 6%) = 0.045\nStep 2: subtract(#1, #0) = 0.015\nConvert ratio to percentage: 0.015 * 100% = 1.5% (reference: 1%)\n<answer>1%</answer>"
+    },
+    {
+      "id": "L/2015/page_59.pdf-1",
+      "question": "what is the roi of an investment in loews common stock from 2010 to 2011?",
+      "gold_answer": "-2.6%",
+      "gold_program": "subtract(97.37, const_100), divide(#0, const_100)",
+      "d2_target": "Reasoning:\nStep 0: subtract(97.37, const_100) = -2.63\nStep 1: divide(#0, const_100) = -0.0263\nConvert ratio to percentage: -0.0263 * 100% = -2.63% (reference: -2.6%)\n<answer>-2.6%</answer>"
+    },
+    {
+      "id": "ABMD/2009/page_88.pdf-3",
+      "question": "what is the total contingent payments to impella 2019s former shareholders if all targets are achieved?",
+      "gold_answer": "16750000",
+      "gold_program": "add(5583333, 5583333), add(#0, 5583334)",
+      "d2_target": "Reasoning:\nStep 0: add(5583333, 5583333) = 1.11667e+07\nStep 1: add(#0, 5583334) = 1.675e+07\n<answer>16750000</answer>"
+    },
+    {
+      "id": "BLK/2013/page_125.pdf-3",
+      "question": "what is the growth rate in rent expense and certain office equipment expense in 2013 compare to 2012?",
+      "gold_answer": "3.0%",
+      "gold_program": "subtract(137, 133), divide(#0, 133)",
+      "d2_target": "Reasoning:\nStep 0: subtract(137, 133) = 4\nStep 1: divide(#0, 133) = 0.0300752\nConvert ratio to percentage: 0.0300752 * 100% = 3.008% (reference: 3.0%)\n<answer>3.0%</answer>"
+    },
+    {
+      "id": "UNP/2015/page_35.pdf-3",
+      "question": "what was the percentage change in cash provided by operating activities from 2013 to 2014?",
+      "gold_answer": "8%",
+      "gold_program": "subtract(7385, 6823), divide(#0, 6823)",
+      "d2_target": "Reasoning:\nStep 0: subtract(7385, 6823) = 562\nStep 1: divide(#0, 6823) = 0.0823685\nConvert ratio to percentage: 0.0823685 * 100% = 8.237% (reference: 8%)\n<answer>8%</answer>"
+    },
+    {
+      "id": "AON/2011/page_134.pdf-3",
+      "question": "what is the highest value for total operating segments during this period?",
+      "gold_answer": "11287",
+      "gold_program": "table_max(total operating segments, none)",
+      "d2_target": "Reasoning:\nStep 0: table_max(total operating segments, none) = 11287\n<answer>11287</answer>"
+    },
+    {
+      "id": "PNC/2013/page_62.pdf-2",
+      "question": "in millions what was total residential mortgages balance for 2013 and 2012?",
+      "gold_answer": "3576",
+      "gold_program": "add(1356, 2220)",
+      "d2_target": "Reasoning:\nStep 0: add(1356, 2220) = 3576\n<answer>3576</answer>"
+    },
+    {
+      "id": "AES/2017/page_175.pdf-1",
+      "question": "what percent of the receivable balances in puerto rico as of december 31 , 2017 was current?",
+      "gold_answer": "38%",
+      "gold_program": "subtract(86, 53), divide(#0, 86)",
+      "d2_target": "Reasoning:\nStep 0: subtract(86, 53) = 33\nStep 1: divide(#0, 86) = 0.383721\nConvert ratio to percentage: 0.383721 * 100% = 38.37% (reference: 38%)\n<answer>38%</answer>"
+    },
+    {
+      "id": "AMT/2005/page_105.pdf-3",
+      "question": "what was the percentage of the anticipated approximate tax refund in 2003 based on the nol $ 90.0 million .",
+      "gold_answer": "23.7%",
+      "gold_program": "divide(90.0, 380.0)",
+      "d2_target": "Reasoning:\nStep 0: divide(90.0, 380.0) = 0.236842\nConvert ratio to percentage: 0.236842 * 100% = 23.68% (reference: 23.7%)\n<answer>23.7%</answer>"
+    },
+    {
+      "id": "AMAT/2014/page_18.pdf-1",
+      "question": "what is the growth rate in sales from 2013 to 2014?",
+      "gold_answer": "22.2%",
+      "gold_program": "divide(1.4, 16), divide(1.3, 18), subtract(#0, #1), divide(#2, #1)",
+      "d2_target": "Reasoning:\nStep 0: divide(1.4, 16) = 0.0875\nStep 1: divide(1.3, 18) = 0.0722222\nStep 2: subtract(#0, #1) = 0.0152778\nStep 3: divide(#2, #1) = 0.211538\nConvert ratio to percentage: 0.211538 * 100% = 21.15% (reference: 22.2%)\n<answer>22.2%</answer>"
+    },
+    {
+      "id": "IP/2007/page_75.pdf-1",
+      "question": "what percentage of december 31 , 2007 , total future minimum commitments under existing non-cancelable operating leases and purchase obligations were due to purchase obligations for the year of 2008?",
+      "gold_answer": "93%",
+      "gold_program": "divide(1953, 2089)",
+      "d2_target": "Reasoning:\nStep 0: divide(1953, 2089) = 0.934897\nConvert ratio to percentage: 0.934897 * 100% = 93.49% (reference: 93%)\n<answer>93%</answer>"
+    },
+    {
+      "id": "AON/2009/page_46.pdf-2",
+      "question": "what is the lowest segment operating income?",
+      "gold_answer": "846",
+      "gold_program": "table_min(segment operating income, none)",
+      "d2_target": "Reasoning:\nStep 0: table_min(segment operating income, none) = 846\n<answer>846</answer>"
+    },
+    {
+      "id": "JPM/2013/page_209.pdf-1",
+      "question": "in 2013 what was the net trading assets 2013 derivative receivables to the trading liabilities 2013 derivative payable",
+      "gold_answer": "8076",
+      "gold_program": "subtract(72629, 64553)",
+      "d2_target": "Reasoning:\nStep 0: subtract(72629, 64553) = 8076\n<answer>8076</answer>"
+    },
+    {
+      "id": "ABMD/2009/page_88.pdf-2",
+      "question": "what was the average payment per year for the state tax settlement , in millions?",
+      "gold_answer": "56",
+      "gold_program": "divide(168, const_3)",
+      "d2_target": "Reasoning:\nStep 0: divide(168, const_3) = 56\n<answer>56</answer>"
+    }
+  ],
+  "train_excluded_5": [
+    {
+      "id": "ADI/2009/page_49.pdf-1",
+      "split": "train",
+      "reason": "program_vs_answer_mismatch:3.8!=380",
+      "program": "divide(100, 100), divide(3.8, #0)",
+      "answer": "380"
+    },
+    {
+      "id": "C/2010/page_272.pdf-1",
+      "split": "train",
+      "reason": "program_vs_answer_mismatch:0.9765625!=56.25%",
+      "program": "divide(2.5, 1.6), divide(#0, 1.6)",
+      "answer": "56.25%"
+    },
+    {
+      "id": "MMM/2015/page_19.pdf-2",
+      "split": "train",
+      "reason": "program_vs_answer_mismatch:-0.16666666666666666!=16.7%",
+      "program": "subtract(10, 12), divide(#0, 12)",
+      "answer": "16.7%"
+    },
+    {
+      "id": "ALLE/2016/page_29.pdf-1",
+      "split": "train",
+      "reason": "table_target_not_found:2016",
+      "program": "table_average(2016, none)",
+      "answer": "25%"
+    },
+    {
+      "id": "FBHS/2017/page_46.pdf-2",
+      "split": "train",
+      "reason": "program_vs_answer_mismatch:-2.44!=2.44",
+      "program": "divide(6.1, -2.5)",
+      "answer": "2.44"
+    }
+  ]
+}

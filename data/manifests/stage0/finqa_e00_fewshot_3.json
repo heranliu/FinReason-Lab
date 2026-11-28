@@ -1,0 +1,17 @@
+[
+  {
+    "id": "AAL/2018/page_13.pdf-2",
+    "prompt": "Use the provided financial evidence to answer the question. Provide the final answer inside <answer>...</answer>.\n\nEvidence:\nSupporting Table Rows:\n- [table_1] year the 2018 of gallons is 4447 ; the 2018 of average priceper gallon is $ 2.23 ; the 2018 of aircraft fuelexpense is $ 9896 ; the 2018 of percent of totaloperating expenses is 23.6% ( 23.6 % ) ;\n\nQuestion: what was the total operating expenses in 2018 in millions",
+    "target": "Reasoning:\nStep 0: divide(9896, 23.6%) = 41932.2\n<answer>41932</answer>"
+  },
+  {
+    "id": "INTC/2013/page_71.pdf-4",
+    "prompt": "Use the provided financial evidence to answer the question. Provide the final answer inside <answer>...</answer>.\n\nEvidence:\nSupporting Table Rows:\n- [table_1] ( in millions ) the available-for-sale investments of dec 282013 is $ 18086 ; the available-for-sale investments of dec 292012 is $ 14001 ;\n- [table_8] ( in millions ) the total cash and investments of dec 282013 is $ 31561 ; the total cash and investments of dec 292012 is $ 26302 ;\n\nQuestion: what percentage of total cash and investments as of dec . 29 2012 was comprised of available-for-sale investments?",
+    "target": "Reasoning:\nStep 0: divide(14001, 26302) = 0.532317\nConvert ratio to percentage: 0.532317 * 100% = 53.23% (reference: 53%)\n<answer>53%</answer>"
+  },
+  {
+    "id": "ABMD/2012/page_75.pdf-1",
+    "prompt": "Use the provided financial evidence to answer the question. Provide the final answer inside <answer>...</answer>.\n\nEvidence:\nSupporting Table Rows:\n- [table_2] the granted of number of shares ( in thousands ) is 607 ; the granted of weighted average grant date fair value ( per share ) is 18.13 ;\n\nSupporting Text:\n- [text_15] during the year ended march 31 , 2012 , the company has recorded $ 3.3 million in stock-based compensation expense for equity awards in which the prescribed performance milestones have been achieved or are probable of being achieved .\n\nQuestion: during the 2012 year , did the equity awards in which the prescribed performance milestones were achieved exceed the equity award compensation expense for equity granted during the year?",
+    "target": "Reasoning:\nStep 0: multiply(607, 18.13) = 11004.9\nStep 1: multiply(#0, const_1000) = 1.10049e+07\nStep 2: multiply(3.3, const_1000000) = 3.3e+06\nStep 3: greater(#1, #2) = yes\n<answer>yes</answer>"
+  }
+]

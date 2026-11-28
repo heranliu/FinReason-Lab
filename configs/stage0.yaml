@@ -1,0 +1,76 @@
+# FinReason-Lab Stage 0 Frozen Configuration
+stage: stage0
+run_name: stage0_smoke_d2_seed42
+
+# Pinned upstream revisions
+model:
+  name_or_path: Qwen/Qwen3-1.7B
+  revision: 70d244cc86ccca08cf5af4e1e306ecf908b1ad5e
+  enable_thinking: false
+  dtype: auto  # bf16 on L4/A100, fp16 fallback on T4, fp32 on CPU test
+
+datasets:
+  finqa:
+    repo_url: https://github.com/czyssrs/FinQA
+    revision: 0f16e2867befa6840783e58be38c9efb9229d742
+    license: MIT
+    stage0_train_size: 100
+    stage0_dev_size: 50
+    stage1_train_pool_size: 1000
+    rl_reserved_pool_size: 300
+    pre_registered_smoke_format: D2  # D2 (program-derived reasoning) pre-registered for Stage 0 smoke run
+  gsm8k:
+    hf_id: openai/gsm8k
+    revision: 740312add88f781978c0658806c59bc2815b9866
+    license: MIT
+  finesse_bench:
+    repo_url: https://github.com/LimexAILab/FINESSE-Bench
+    revision: 3ad5870a99a8598d2c8cae5746493adf9252da2a
+    code_license: Apache-2.0
+    data_license: CC BY-NC 4.0
+  mmlu:
+    hf_id: cais/mmlu
+    revision: c30699e8356da336a370243923dbaf21066bb9fe
+    license: MIT
+
+# LoRA & Training Hyperparameters (Stage 0 baseline candidate)
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.0
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+training:
+  seed: 42
+  learning_rate: 5.0e-5
+  num_epochs: 1
+  max_seq_len: 2048
+  micro_batch_size: 2
+  grad_accum_steps: 4
+  warmup_ratio: 0.05
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  lr_scheduler_type: cosine
+  save_every_steps: 10
+
+distillation:
+  kd_weight: 0.8
+  temperature: 1.0
+  chunk_size: 512
+
+evaluation:
+  max_new_tokens_non_thinking: 512
+  do_sample: false
+  batch_size: 8
+  answer_tolerance: 1.0e-2
+
+budget:
+  stage0_authorized_cu_limit: 10.0
+  monthly_plan_cu_limit: 200.0

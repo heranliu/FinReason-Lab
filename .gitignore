@@ -1,0 +1,25 @@
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Downloaded third-party raw data (reproducible via pinned revisions)
+data/raw/
+
+# Large model weights / safetensors (stored in authorized Drive/HF storage)
+experiments/*/adapter/*.safetensors
+experiments/*/adapter/*.bin
+*.safetensors
+*.bin
+*.pt
+
+# Local secrets & OS artifacts
+.env
+.DS_Store
+Thumbs.db

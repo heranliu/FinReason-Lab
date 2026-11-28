@@ -1,0 +1,22 @@
+{
+  "status": "GPU validation pending",
+  "note": "Token length distributions are measured with the real Qwen/Qwen3-1.7B tokenizer; all GPU timing, VRAM, throughput, and CU figures remain null until notebooks/01_sft_smoke_test.ipynb runs on Colab.",
+  "model": {
+    "name_or_path": "Qwen/Qwen3-1.7B",
+    "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
+  },
+  "measured_cpu_token_stats": {
+    "stage0_train_100_oracle_d1_mean_tokens": 216.06,
+    "stage0_train_100_oracle_d1_max_tokens": 556,
+    "stage0_train_100_oracle_d2_mean_tokens": 276.81,
+    "stage0_train_100_oracle_d2_max_tokens": 623,
+    "stage0_train_100_context_prompt_mean_tokens": 993.91,
+    "stage0_train_100_context_prompt_max_tokens": 1699
+  },
+  "measured_gpu": null,
+  "unmeasured_scenario_estimate_only": {
+    "disclaimer": "Protocol reference scenario rates (NOT measured CU prices or guaranteed throughput): L4 ~5 CU/h, A100 ~11 CU/h.",
+    "stage0_authorized_ceiling_cu": 10.0,
+    "monthly_plan_ceiling_cu": 200.0
+  }
+}
