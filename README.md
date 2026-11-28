@@ -4,7 +4,7 @@
 
 A controlled, reproducible research codebase studying supervised fine-tuning (answer-only `D1` vs. program-derived reasoning `D2`), frozen-initial-model KL self-distillation, and LoRA weight interpolation (`W0 + gamma * DeltaW`) on `Qwen/Qwen3-1.7B` under strict compute budgets.
 
-> **Current Stage 0 Status:** Local engineering, data/tokenizer auditing, FINESSE exclusion audit, unit tests, and tiny-Qwen3 end-to-end training verification are complete or in progress locally (CPU-only). Real `Qwen/Qwen3-1.7B` GPU training, reload verification, and CU cost profiling require Colab GPU execution (`GPU validation pending`).
+> **Current Stage 0 Status:** **Gate G0 PASSED** (validated on Google Colab **Tesla T4** with `Qwen/Qwen3-1.7B`: 100-sample D2 LoRA SFT, base-freeze & reload check `0.0` logit diff, E00 baselines on FinQA/GSM8K/FINESSE/MMLU, and 17/17 local unit tests passing). Paused before Stage 1 pending user review.
 
 ## Repository Structure
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import time
@@ -120,14 +121,11 @@ def _run_generative_eval_hf(
     tokenizer.padding_side = "left"
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    dtype = (
-        torch.bfloat16
-        if (torch.cuda.is_available() and torch.cuda.is_bf16_supported())
-        else (torch.float16 if torch.cuda.is_available() else torch.float32)
-    )
+    use_bf16 = torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 8 and torch.cuda.is_bf16_supported()
+    dtype = torch.bfloat16 if use_bf16 else (torch.float16 if torch.cuda.is_available() else torch.float32)
     t_load0 = time.perf_counter()
     model = AutoModelForCausalLM.from_pretrained(
-        model_name_or_path, revision=model_revision, torch_dtype=dtype
+        model_name_or_path, revision=model_revision, dtype=dtype, low_cpu_mem_usage=True
     ).to(device)
     adapter_hash = None
     if adapter_dir is not None:
@@ -156,6 +154,7 @@ def _run_generative_eval_hf(
     for i in range(0, len(records), batch_size):
         batch_recs = records[i : i + batch_size]
         batch_prompts = prompts[i : i + batch_size]
+        print(f"  [{task_type}] batch {i // batch_size + 1}/{(len(records) + batch_size - 1) // batch_size}", flush=True)
         enc = tokenizer(batch_prompts, return_tensors="pt", padding=True, truncation=False).to(device)
         input_len = enc["input_ids"].shape[1]
         total_prefill_tokens += int(enc["attention_mask"].sum().item())
@@ -245,6 +244,10 @@ def _run_generative_eval_hf(
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    del model
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
     return report
 
 
@@ -365,6 +368,10 @@ def _run_generative_eval_vllm(
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    del llm
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
     return report
 
 
@@ -479,14 +486,11 @@ def evaluate_mc_loglik_hf(
 
     tokenizer = AutoTokenizer.from_pretrained(model_name_or_path, revision=model_revision)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    dtype = (
-        torch.bfloat16
-        if (torch.cuda.is_available() and torch.cuda.is_bf16_supported())
-        else (torch.float16 if torch.cuda.is_available() else torch.float32)
-    )
+    use_bf16 = torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 8 and torch.cuda.is_bf16_supported()
+    dtype = torch.bfloat16 if use_bf16 else (torch.float16 if torch.cuda.is_available() else torch.float32)
     t_load0 = time.perf_counter()
     model = AutoModelForCausalLM.from_pretrained(
-        model_name_or_path, revision=model_revision, torch_dtype=dtype
+        model_name_or_path, revision=model_revision, dtype=dtype, low_cpu_mem_usage=True
     ).to(device)
     adapter_hash = None
     if adapter_dir is not None:
@@ -506,7 +510,9 @@ def evaluate_mc_loglik_hf(
     t_eval0 = time.perf_counter()
     per_item: list[dict[str, Any]] = []
     subj_stats: dict[str, list[int]] = {}
-    for rec in records:
+    for idx, rec in enumerate(records):
+        if idx % 10 == 0:
+            print(f"  [mmlu_loglik] item {idx + 1}/{len(records)}", flush=True)
         subj = str(rec.get("subject", "general"))
         prompt_text = format_mmlu_prompt(rec["question"], rec["choices"], fewshot_map.get(subj))
         res = score_multiple_choice_loglik(
@@ -555,4 +561,8 @@ def evaluate_mc_loglik_hf(
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    del model
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
     return report

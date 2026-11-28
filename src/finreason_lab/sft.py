@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import math
 import subprocess
@@ -150,7 +151,8 @@ def collate_sft_batch(batch: list[dict[str, Any]], pad_token_id: int) -> dict[st
 def _resolve_dtype(dtype_str: str) -> torch.dtype:
     if dtype_str == "auto":
         if torch.cuda.is_available():
-            return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+            major, _ = torch.cuda.get_device_capability(0)
+            return torch.bfloat16 if (major >= 8 and torch.cuda.is_bf16_supported()) else torch.float16
         return torch.float32
     return {"bf16": torch.bfloat16, "bfloat16": torch.bfloat16, "fp16": torch.float16, "float16": torch.float16}.get(
         dtype_str.lower(), torch.float32
@@ -225,8 +227,13 @@ def run_sft(
         base_model = AutoModelForCausalLM.from_pretrained(
             config.model_name_or_path,
             revision=config.model_revision,
-            torch_dtype=torch_dtype,
+            dtype=torch_dtype,
+            low_cpu_mem_usage=True,
         ).to(device)
+        if device.type == "cuda":
+            base_model.gradient_checkpointing_enable()
+            base_model.enable_input_require_grads()
+            base_model.config.use_cache = False
 
     lora_cfg = LoraConfig(
         task_type=TaskType.CAUSAL_LM,
@@ -238,6 +245,15 @@ def run_sft(
     )
     model = get_peft_model(base_model, lora_cfg)
     model.train()
+
+    use_fp16_amp = device.type == "cuda" and torch_dtype == torch.float16
+    use_bf16_amp = device.type == "cuda" and torch_dtype == torch.bfloat16
+    if use_fp16_amp:
+        # Keep frozen base in FP16 while promoting trainable LoRA parameters to FP32 for GradScaler stability
+        for p in model.parameters():
+            if p.requires_grad:
+                p.data = p.data.float()
+    scaler = torch.amp.GradScaler("cuda", enabled=use_fp16_amp)
 
     trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     total_params = sum(p.numel() for p in model.parameters())
@@ -283,29 +299,35 @@ def run_sft(
 
                 if config.use_kd:
                     teacher_logits = teacher_forward_logits(model, input_ids=input_ids, attention_mask=attention_mask)
-                    student_out = model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
-                    loss_out = self_distillation_loss(
-                        student_logits=student_out.logits,
-                        teacher_logits=teacher_logits,
-                        labels=labels,
-                        kd_weight=config.kd_weight,
-                        temperature=config.kd_temperature,
-                        chunk_size=config.kd_chunk_size,
-                    )
+                    with torch.amp.autocast("cuda", dtype=torch_dtype, enabled=(use_fp16_amp or use_bf16_amp)):
+                        student_out = model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
+                        loss_out = self_distillation_loss(
+                            student_logits=student_out.logits,
+                            teacher_logits=teacher_logits,
+                            labels=labels,
+                            kd_weight=config.kd_weight,
+                            temperature=config.kd_temperature,
+                            chunk_size=config.kd_chunk_size,
+                        )
                     loss = loss_out.total_loss
                     ce_val = float(loss_out.ce_loss.detach().item())
                     kd_val = float(loss_out.kd_loss.detach().item())
                     valid_toks = loss_out.num_valid_tokens
                 else:
-                    student_out = model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
-                    loss, valid_toks = masked_cross_entropy(student_out.logits, labels)
+                    with torch.amp.autocast("cuda", dtype=torch_dtype, enabled=(use_fp16_amp or use_bf16_amp)):
+                        student_out = model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
+                        loss, valid_toks = masked_cross_entropy(student_out.logits, labels)
                     ce_val = float(loss.detach().item())
                     kd_val = 0.0
 
                 is_last_batch = batch_idx == (len(loader) - 1)
                 micro_in_step += 1
                 denom = config.grad_accum_steps if not is_last_batch else micro_in_step
-                (loss / max(1, denom)).backward()
+                scaled_loss = loss / max(1, denom)
+                if use_fp16_amp:
+                    scaler.scale(scaled_loss).backward()
+                else:
+                    scaled_loss.backward()
 
                 accum_ce += ce_val
                 accum_kd += kd_val
@@ -313,12 +335,18 @@ def run_sft(
                 accum_tokens += valid_toks
 
                 if (batch_idx + 1) % config.grad_accum_steps == 0 or is_last_batch:
+                    if use_fp16_amp:
+                        scaler.unscale_(optimizer)
                     grad_norm = float(
                         torch.nn.utils.clip_grad_norm_(
                             [p for p in model.parameters() if p.requires_grad], config.max_grad_norm
                         ).item()
                     )
-                    optimizer.step()
+                    if use_fp16_amp:
+                        scaler.step(optimizer)
+                        scaler.update()
+                    else:
+                        optimizer.step()
                     scheduler.step()
                     optimizer.zero_grad(set_to_none=True)
                     global_step += 1
@@ -335,6 +363,7 @@ def run_sft(
                     }
                     step_logs.append(entry)
                     log_f.write(json.dumps(entry) + "\n")
+                    print(f"  [sft] step {global_step}/{total_steps} loss={entry['loss']:.4f}", flush=True)
                     if global_step in checkpoint_steps:
                         ckpt_dir = out_dir / f"checkpoint_step_{global_step}"
                         ckpt_dir.mkdir(parents=True, exist_ok=True)
@@ -376,22 +405,30 @@ def run_sft(
         with torch.no_grad():
             logits_before = model(input_ids=p_ids, attention_mask=p_mask, use_cache=False).logits.detach().cpu()
 
-        # Reload onto frozen base (disable_adapter + PeftModel.from_pretrained when fresh base available)
         if model_override is not None:
-            # Strip PEFT wrapper back to base_model and reload from saved adapter_dir
             unwrapped = model.unload() if hasattr(model, "unload") else base_model
             reloaded = PeftModel.from_pretrained(unwrapped, adapter_dir).to(device)
         else:
+            del model, base_model, optimizer, scheduler
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             fresh_base = AutoModelForCausalLM.from_pretrained(
                 config.model_name_or_path,
                 revision=config.model_revision,
-                torch_dtype=torch_dtype,
+                dtype=torch_dtype,
+                low_cpu_mem_usage=True,
             ).to(device)
             reloaded = PeftModel.from_pretrained(fresh_base, adapter_dir).to(device)
         reloaded.eval()
         with torch.no_grad():
             logits_after = reloaded(input_ids=p_ids, attention_mask=p_mask, use_cache=False).logits.detach().cpu()
         reload_max_logit_diff = float((logits_before.float() - logits_after.float()).abs().max().item())
+        if model_override is None:
+            del reloaded
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
     meta = {
         "run_id": run_id,

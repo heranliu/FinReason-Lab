@@ -1,0 +1,13 @@
+{"step": 1, "epoch": 0.08, "loss": 4.226762294769287, "ce_loss": 4.226762294769287, "kd_loss": 0.0, "grad_norm": 19.188268661499023, "lr": 4.92735454356513e-05, "supervised_tokens_step": 501}
+{"step": 2, "epoch": 0.16, "loss": 3.589337468147278, "ce_loss": 3.589337468147278, "kd_loss": 0.0, "grad_norm": 15.05339241027832, "lr": 4.713640064133025e-05, "supervised_tokens_step": 521}
+{"step": 3, "epoch": 0.24, "loss": 2.9445307850837708, "ce_loss": 2.9445307850837708, "kd_loss": 0.0, "grad_norm": 10.838543891906738, "lr": 4.371276870427753e-05, "supervised_tokens_step": 481}
+{"step": 4, "epoch": 0.32, "loss": 2.6313246488571167, "ce_loss": 2.6313246488571167, "kd_loss": 0.0, "grad_norm": 8.44328498840332, "lr": 3.920161866827889e-05, "supervised_tokens_step": 520}
+{"step": 5, "epoch": 0.4, "loss": 2.1192804127931595, "ce_loss": 2.1192804127931595, "kd_loss": 0.0, "grad_norm": 6.030992031097412, "lr": 3.386512217606339e-05, "supervised_tokens_step": 714}
+{"step": 6, "epoch": 0.48, "loss": 1.964223489165306, "ce_loss": 1.964223489165306, "kd_loss": 0.0, "grad_norm": 4.585342884063721, "lr": 2.8013417006383076e-05, "supervised_tokens_step": 615}
+{"step": 7, "epoch": 0.56, "loss": 1.9355940073728561, "ce_loss": 1.9355940073728561, "kd_loss": 0.0, "grad_norm": 5.354789733886719, "lr": 2.1986582993616926e-05, "supervised_tokens_step": 528}
+{"step": 8, "epoch": 0.64, "loss": 1.7062009498476982, "ce_loss": 1.7062009498476982, "kd_loss": 0.0, "grad_norm": 5.4454426765441895, "lr": 1.613487782393661e-05, "supervised_tokens_step": 573}
+{"step": 9, "epoch": 0.72, "loss": 1.5724399387836456, "ce_loss": 1.5724399387836456, "kd_loss": 0.0, "grad_norm": 4.193389892578125, "lr": 1.0798381331721109e-05, "supervised_tokens_step": 669}
+{"step": 10, "epoch": 0.8, "loss": 1.51957269012928, "ce_loss": 1.51957269012928, "kd_loss": 0.0, "grad_norm": 3.3251185417175293, "lr": 6.28723129572247e-06, "supervised_tokens_step": 672}
+{"step": 11, "epoch": 0.88, "loss": 1.6898593604564667, "ce_loss": 1.6898593604564667, "kd_loss": 0.0, "grad_norm": 3.826812982559204, "lr": 2.8635993586697553e-06, "supervised_tokens_step": 486}
+{"step": 12, "epoch": 0.96, "loss": 1.3500026911497116, "ce_loss": 1.3500026911497116, "kd_loss": 0.0, "grad_norm": 2.7686235904693604, "lr": 7.264545643486997e-07, "supervised_tokens_step": 600}
+{"step": 13, "epoch": 1.0, "loss": 1.3810600936412811, "ce_loss": 1.3810600936412811, "kd_loss": 0.0, "grad_norm": 2.249089002609253, "lr": 0.0, "supervised_tokens_step": 262}

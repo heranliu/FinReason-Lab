@@ -1,5 +1,5 @@
 {
-  "status": "GPU validation pending",
+  "status": "measured_gpu",
   "note": "Token length distributions are measured with the real Qwen/Qwen3-1.7B tokenizer; all GPU timing, VRAM, throughput, and CU figures remain null until notebooks/01_sft_smoke_test.ipynb runs on Colab.",
   "model": {
     "name_or_path": "Qwen/Qwen3-1.7B",
@@ -13,7 +13,22 @@
     "stage0_train_100_context_prompt_mean_tokens": 993.91,
     "stage0_train_100_context_prompt_max_tokens": 1699
   },
-  "measured_gpu": null,
+  "measured_gpu": {
+    "hardware": "Tesla T4",
+    "sft_100_d2_wall_time_sec": 52.411628206000046,
+    "sft_tokens_per_sec": 528.1461566353532,
+    "sft_peak_vram_mb": 4180.44921875,
+    "hf_eval_50_cold_start_sec": 44.891956601000004,
+    "hf_eval_50_gen_time_sec": 119.45605124399998,
+    "hf_eval_tokens_per_sec": 68.41009655766989,
+    "hf_eval_examples_per_hour": 1506.8303206535215,
+    "hf_eval_peak_vram_mb": 4116.77734375,
+    "vllm_check": {
+      "supported": false,
+      "error": "No module named 'vllm'",
+      "comparison": null
+    }
+  },
   "unmeasured_scenario_estimate_only": {
     "disclaimer": "Protocol reference scenario rates (NOT measured CU prices or guaranteed throughput): L4 ~5 CU/h, A100 ~11 CU/h.",
     "stage0_authorized_ceiling_cu": 10.0,

@@ -1,3 +1,3 @@
 phase,run_id,hardware,authorized_ceiling_cu,cu_used,cu_source,timestamp_utc,status,notes
-stage0_prep_cpu,local_cpu_audit,CPU_only,0.0,0.0,measured_zero_gpu,2026-11-28T06:58:00Z,completed,FinQA download/audit + real Qwen3-1.7B tokenizer check + 11 pytest tests
-stage0_gpu_smoke,stage0_smoke_d2_seed42,Colab_L4_or_T4_pending,10.0,0.0,estimated_pending,2026-11-28T06:58:00Z,GPU validation pending,Awaiting initiator authorization and Colab notebook execution (200.0 CU monthly plan remaining)
+stage0_prep_cpu,local_cpu_audit,CPU_only,0.0,0.0,measured_zero_gpu,2026-11-28T06:58:00Z,completed,FinQA download/audit + real Qwen3-1.7B tokenizer check + 17 pytest tests
+stage0_gpu_smoke_t4,stage0_smoke_d2_seed42_4a0d7e38,Tesla_T4_Colab,10.0,0.0,measured_free_tier_1.24cu_hr_nominal,2026-11-28T10:29:00Z,completed,E00 FinQA/GSM8K/FINESSE/MMLU + 100 D2 SFT (52.4s) + reload (0.0 diff) + trained evals; paid CU balance stayed 0.00

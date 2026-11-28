@@ -1,0 +1,23 @@
+{
+  "inputs": {
+    "cu_per_hour": 1.24,
+    "remaining_cu": 190.0,
+    "safety_buffer": 1.25,
+    "stage1_train_size": 1000,
+    "eval_backend_assumed": "hf"
+  },
+  "projected_cu": {
+    "stage1_e01_e02_and_dev": 1.54,
+    "stage2_e03_and_dev": 1.74,
+    "stage3_e04_seed42_and_e05_grid": 2.69,
+    "stage3_extra_2_paired_seeds": 1.29,
+    "confirmatory_core_3seed_7x2466": 17.89,
+    "confirmatory_core_1seed_3x2466": 7.67,
+    "confirmatory_controls_3x2466": 7.67,
+    "supplement_finesse_mmlu_thinking": 1.45,
+    "total_full_3seed_plan": 34.27,
+    "total_1seed_plus_controls_plan": 22.76,
+    "total_1seed_core_only_plan": 13.65
+  },
+  "recommended_degradation_tier": "Tier 0: Full 3-seed Core + Confirmatory Controls + Supplement feasible"
+}

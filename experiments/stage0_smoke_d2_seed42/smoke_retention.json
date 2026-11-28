@@ -1,0 +1,28 @@
+{
+  "finqa": {
+    "n": 50,
+    "n11": 6,
+    "n10": 20,
+    "n01": 0,
+    "n00": 24,
+    "baseline_acc": 0.52,
+    "trained_acc": 0.12,
+    "delta_acc": -0.4,
+    "gain_rate_G": 0.0,
+    "retention_rate_R": 0.23076923076923078,
+    "degradation_rate_F": 0.7692307692307692
+  },
+  "gsm8k": {
+    "n": 30,
+    "n11": 8,
+    "n10": 6,
+    "n01": 5,
+    "n00": 11,
+    "baseline_acc": 0.4666666666666667,
+    "trained_acc": 0.43333333333333335,
+    "delta_acc": -0.03333333333333333,
+    "gain_rate_G": 0.3125,
+    "retention_rate_R": 0.5714285714285714,
+    "degradation_rate_F": 0.4285714285714286
+  }
+}
