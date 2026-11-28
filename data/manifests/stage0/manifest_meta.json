@@ -1,15 +1,20 @@
 {
   "finqa_revision": "0f16e2867befa6840783e58be38c9efb9229d742",
   "finqa_license": "MIT",
+  "verifier_protocol": "p0_v2_unit_strict",
+  "official_finqa_vs_custom_rule": {
+    "official_evaluate_py": "Checks symbolic AST equal_program and 5-decimal exact exe_res == gold_exe_ans after converting '%' via /100; does not extract free-text answers or handle written scale words like '$ 47.9 million'.",
+    "finreason_custom_protocol": "Requires both exe_ans agreement and written gold_answer unit/magnitude consistency (percent vs pp vs ratio vs currency+scale); separates strict <answer> accuracy from semantic answer accuracy; avoids double *100 when program uses const_100."
+  },
   "seed": 42,
   "test_isolation_note": "official test.json was NOT downloaded or read during Stage 0 preparation.",
   "train_audit": {
     "total_records": 6251,
     "unique_docs": 2110,
     "within_split_question_doc_duplicates": 57,
-    "verified_valid_count": 5783,
-    "excluded_count": 468,
-    "verification_rate": 0.9251319788833786,
+    "verified_valid_count": 5671,
+    "excluded_count": 580,
+    "verification_rate": 0.9072148456247,
     "unit_breakdown": {
       "scalar_other": 2548,
       "percent": 3508,
@@ -17,9 +22,15 @@
       "boolean": 120
     },
     "exclusion_reasons": {
-      "program_vs_answer_mismatch": 427,
-      "table_target_not_found": 31,
-      "bool_discrepancy": 4,
+      "missing_percent_in_gold_answer": 29,
+      "bool_vs_nonbool": 4,
+      "program_vs_answer_mismatch": 351,
+      "sign_mismatch": 60,
+      "execution_failed": 31,
+      "scale_power_of_10_mismatch": 18,
+      "invalid_gold_answer": 75,
+      "bool_mismatch": 4,
+      "const_100_factor_mismatch": 2,
       "exe_ans_mismatch": 6
     }
   },
@@ -27,9 +38,9 @@
     "total_records": 883,
     "unique_docs": 299,
     "within_split_question_doc_duplicates": 7,
-    "verified_valid_count": 811,
-    "excluded_count": 72,
-    "verification_rate": 0.9184597961494904,
+    "verified_valid_count": 803,
+    "excluded_count": 80,
+    "verification_rate": 0.9093997734994338,
     "unit_breakdown": {
       "scalar_other": 371,
       "percent": 492,
@@ -37,9 +48,13 @@
       "boolean": 10
     },
     "exclusion_reasons": {
-      "program_vs_answer_mismatch": 61,
-      "table_target_not_found": 8,
-      "exe_ans_mismatch": 3
+      "program_vs_answer_mismatch": 49,
+      "execution_failed": 8,
+      "invalid_gold_answer": 5,
+      "sign_mismatch": 7,
+      "scale_power_of_10_mismatch": 1,
+      "exe_ans_mismatch": 3,
+      "missing_percent_in_gold_answer": 7
     }
   },
   "cross_split_overlap": {
@@ -50,68 +65,68 @@
     "stage0_train_100_d1": {
       "path": "data\\manifests\\stage0\\finqa_stage0_train_100_d1.jsonl",
       "count": 100,
-      "sha256": "6a342b6ee9ff4d73f332bb897a4284f8d4715bdf6ba197901d7089dab1542d30"
+      "sha256": "7cdb148a004320375f15b201ac9d87c6cb9e2774a821485d8d68f02ffc49caac"
     },
     "stage0_train_100_d2": {
       "path": "data\\manifests\\stage0\\finqa_stage0_train_100_d2.jsonl",
       "count": 100,
-      "sha256": "9afa30c7656a02048cd6d617c50f9544be11ce445493707eb0d42bf86a2ad476"
+      "sha256": "d4af8e481245cc6f1beb3b6da3ffa18e73a5f0424151db797d79aa7186a65b5e"
     },
     "stage0_dev_50": {
       "path": "data\\manifests\\stage0\\finqa_stage0_dev_50.jsonl",
       "count": 50,
-      "sha256": "11e4476a38d3b9e7e63e8b9279fec747ed4ac8a5e9a0481573a233902e7d6c8f"
+      "sha256": "2ea841b6fc3aa41e795d8802b914bcd9ab952ec3cea4352c39682b7074bfbd15"
     },
     "stage1_train_1000_ids": {
       "path": "data\\manifests\\stage0\\finqa_stage1_train_1000_ids.json",
       "count": 1000,
-      "sha256": "f478817de2c61b33fdcd0ffdc09ec3d25c1bc360c269ccc70e107703ee67990b"
+      "sha256": "fd1be5ff6d046b4397a7b9c269f67441422a59e0bc057ac76035fcd74e76b80e"
     },
     "rl_reserved_300_ids": {
       "path": "data\\manifests\\stage0\\finqa_rl_reserved_300_ids.json",
       "count": 300,
-      "sha256": "731fd17e6643cb360867b4da3de7136c78b146ae6cbd019bfa578fc1bb964b53"
+      "sha256": "673f3bf3f25e77730685bd8d472bcb388e424f6a679a617be91a7684c4bf1f4f"
     }
   },
   "token_length_audit": {
     "tokenizer_available": true,
     "oracle_d1_total_tokens": {
       "count": 100,
-      "min": 135,
-      "p50": 196,
-      "p95": 398,
-      "max": 556,
-      "mean": 216.06,
+      "min": 139,
+      "p50": 201,
+      "p95": 386,
+      "max": 514,
+      "mean": 225.75,
       "fit_1024": 1.0,
       "fit_2048": 1.0,
       "fit_4096": 1.0
     },
     "oracle_d2_total_tokens": {
       "count": 100,
-      "min": 171,
-      "p50": 260,
-      "p95": 472,
-      "max": 623,
-      "mean": 276.81,
+      "min": 170,
+      "p50": 263,
+      "p95": 479,
+      "max": 672,
+      "mean": 286.69,
       "fit_1024": 1.0,
       "fit_2048": 1.0,
       "fit_4096": 1.0
     },
     "context_prompt_tokens": {
       "count": 100,
-      "min": 333,
-      "p50": 1001,
-      "p95": 1558,
-      "max": 1699,
-      "mean": 993.91,
-      "fit_1024": 0.54,
-      "fit_2048": 1.0,
+      "min": 389,
+      "p50": 965,
+      "p95": 1661,
+      "max": 2777,
+      "mean": 1027.06,
+      "fit_1024": 0.58,
+      "fit_2048": 0.98,
       "fit_4096": 1.0
     },
     "oracle_d2_non_truncated_rate_1024": 1.0,
     "oracle_d2_non_truncated_rate_2048": 1.0,
-    "context_evidence_survival_rate_1024": 0.64,
-    "context_evidence_survival_rate_2048": 1.0,
+    "context_evidence_survival_rate_1024": 0.65,
+    "context_evidence_survival_rate_2048": 0.99,
     "context_evidence_survival_rate_4096": 1.0
   }
 }

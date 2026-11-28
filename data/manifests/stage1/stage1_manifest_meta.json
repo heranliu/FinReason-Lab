@@ -6,8 +6,8 @@
   "filter_induced_question_type_bias": {
     "train": {
       "before_count": 6251,
-      "after_count": 5783,
-      "retained_rate": 0.9251,
+      "after_count": 5671,
+      "retained_rate": 0.9072,
       "unit_share_before": {
         "boolean": 0.0192,
         "currency": 0.012,
@@ -15,10 +15,10 @@
         "scalar_other": 0.4076
       },
       "unit_share_after": {
-        "boolean": 0.0201,
-        "currency": 0.0128,
-        "percent": 0.5724,
-        "scalar_other": 0.3948
+        "boolean": 0.0205,
+        "currency": 0.0109,
+        "percent": 0.5726,
+        "scalar_other": 0.3961
       },
       "step_share_before": {
         "1step": 0.5946,
@@ -26,15 +26,15 @@
         "3plus": 0.0833
       },
       "step_share_after": {
-        "1step": 0.6023,
-        "2step": 0.3241,
-        "3plus": 0.0737
+        "1step": 0.6043,
+        "2step": 0.3246,
+        "3plus": 0.0711
       }
     },
     "dev": {
       "before_count": 883,
-      "after_count": 811,
-      "retained_rate": 0.9185,
+      "after_count": 803,
+      "retained_rate": 0.9094,
       "unit_share_before": {
         "boolean": 0.0113,
         "currency": 0.0113,
@@ -42,10 +42,10 @@
         "scalar_other": 0.4202
       },
       "unit_share_after": {
-        "boolean": 0.0123,
-        "currency": 0.0123,
-        "percent": 0.5746,
-        "scalar_other": 0.4007
+        "boolean": 0.0125,
+        "currency": 0.0087,
+        "percent": 0.5778,
+        "scalar_other": 0.401
       },
       "step_share_before": {
         "1step": 0.5923,
@@ -53,9 +53,9 @@
         "3plus": 0.0827
       },
       "step_share_after": {
-        "1step": 0.598,
-        "2step": 0.3354,
-        "3plus": 0.0666
+        "1step": 0.599,
+        "2step": 0.335,
+        "3plus": 0.066
       }
     }
   },
@@ -63,11 +63,11 @@
     "tokenizer_available": true,
     "oracle_d1_total_tokens": {
       "count": 1000,
-      "min": 115,
-      "p50": 199,
-      "p95": 400,
-      "max": 799,
-      "mean": 225.18,
+      "min": 118,
+      "p50": 205,
+      "p95": 392,
+      "max": 664,
+      "mean": 228.14,
       "fit_1024": 1.0,
       "fit_2048": 1.0,
       "fit_4096": 1.0
@@ -75,27 +75,27 @@
     "oracle_d2_total_tokens": {
       "count": 1000,
       "min": 153,
-      "p50": 265,
-      "p95": 481,
-      "max": 948,
-      "mean": 286.64,
+      "p50": 271,
+      "p95": 464,
+      "max": 743,
+      "mean": 289.68,
       "fit_1024": 1.0,
       "fit_2048": 1.0,
       "fit_4096": 1.0
     },
     "context_prompt_tokens": {
       "count": 1000,
-      "min": 234,
-      "p50": 1043,
-      "p95": 1599,
-      "max": 3287,
-      "mean": 1068.63,
-      "fit_1024": 0.472,
-      "fit_2048": 0.987,
+      "min": 235,
+      "p50": 1025,
+      "p95": 1794,
+      "max": 3275,
+      "mean": 1082.33,
+      "fit_1024": 0.5,
+      "fit_2048": 0.977,
       "fit_4096": 1.0
     },
-    "context_evidence_survival_rate_1024": 0.588,
-    "context_evidence_survival_rate_2048": 0.993,
+    "context_evidence_survival_rate_1024": 0.614,
+    "context_evidence_survival_rate_2048": 0.985,
     "context_evidence_survival_rate_4096": 1.0
   },
   "finesse_near_duplicate_audit": {
@@ -109,22 +109,22 @@
     "stage1_train_1000_d1": {
       "path": "data\\manifests\\stage1\\finqa_stage1_train_1000_d1.jsonl",
       "count": 1000,
-      "sha256": "861ac1d1e0e776a57fedeb8733e1e01a1b909a3f9b9bebf20afb5eb1ceba5d86"
+      "sha256": "7c953afa849073881e5ef185d8f23244a454d443a4b6f677daa117113ecae8db"
     },
     "stage1_train_1000_d2": {
       "path": "data\\manifests\\stage1\\finqa_stage1_train_1000_d2.jsonl",
       "count": 1000,
-      "sha256": "751f36c44d31f20da90a56543241444529817d7b0c865d05384540af647fd7db"
+      "sha256": "b740e3b1d3487c5b59f3f73b03201a5c84d8a8c8b92518845815a38ac5fa51fb"
     },
     "finqa_dev_quick_200": {
       "path": "data\\manifests\\stage1\\finqa_dev_quick_200.jsonl",
       "count": 200,
-      "sha256": "fea68ce92b3df0ce7a8db635a983495ed72eb5ee8f21e513c9f902a12f25ad5b"
+      "sha256": "6d61219fcfd69073afe0d72bc8ca636a214cfce53835f99f289441046bcd66e8"
     },
     "finqa_e00_fewshot_3": {
       "path": "data\\manifests\\stage0\\finqa_e00_fewshot_3.json",
       "count": 3,
-      "sha256": "dd7992f6fd87612c959de6bbbe0161ede5ca6a9600b9268397db0bf07a14c6c8"
+      "sha256": "acaf3969ca8d89c465d2b58bdef21bb5beb09070ae4769f5bb799ab2d2c6365f"
     },
     "gsm8k_stage0_dev_30": {
       "path": "data\\manifests\\stage0\\gsm8k_stage0_dev_30.jsonl",

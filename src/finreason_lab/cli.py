@@ -18,6 +18,7 @@ from finreason_lab.cost_model import project_budget
 from finreason_lab.data import prepare_stage0_finqa, prepare_stage1_and_retention_manifests
 from finreason_lab.distill import apply_lora_interpolation, select_best_gamma
 from finreason_lab.evaluate import (
+    benchmark_adapter_merge_hf,
     evaluate_finesse_mc_hf,
     evaluate_finesse_mc_vllm,
     evaluate_finqa_hf,
@@ -25,6 +26,7 @@ from finreason_lab.evaluate import (
     evaluate_gsm8k_hf,
     evaluate_gsm8k_vllm,
     evaluate_mc_loglik_hf,
+    rescore_stage0_outputs,
 )
 from finreason_lab.retention import compute_learning_retention, mcnemar_test, paired_bootstrap_ci
 from finreason_lab.sft import TrainConfig, run_sft
@@ -185,6 +187,7 @@ def main() -> None:
         p_tr.add_argument("--manifest", type=str, required=True)
         p_tr.add_argument("--output-dir", type=str, required=True)
         p_tr.add_argument("--run-name", type=str, default=None)
+        p_tr.add_argument("--resume-from", type=str, default=None)
 
     for ev_cmd in ("evaluate", "eval-gsm8k", "eval-finesse"):
         p_ev = sub.add_parser(ev_cmd, help=f"Run {ev_cmd}")
@@ -193,6 +196,8 @@ def main() -> None:
         p_ev.add_argument("--output", type=Path, required=True)
         p_ev.add_argument("--split", type=str, default="dev")
         p_ev.add_argument("--adapter-dir", type=Path, default=None)
+        p_ev.add_argument("--merge-adapter", action="store_true")
+        p_ev.add_argument("--no-resume", action="store_true")
         p_ev.add_argument("--backend", choices=["hf", "vllm"], default="hf")
         p_ev.add_argument("--enable-thinking", action="store_true")
         p_ev.add_argument("--max-new-tokens", type=int, default=512)
@@ -208,6 +213,7 @@ def main() -> None:
     p_mm.add_argument("--output", type=Path, required=True)
     p_mm.add_argument("--split", type=str, default="validation")
     p_mm.add_argument("--adapter-dir", type=Path, default=None)
+    p_mm.add_argument("--merge-adapter", action="store_true")
     p_mm.add_argument("--allow-confirmatory-test", action="store_true")
     p_mm.add_argument("--frozen-config-hash", type=str, default=None)
 
@@ -216,6 +222,7 @@ def main() -> None:
     p_ret.add_argument("--trained-eval", type=Path, required=True)
     p_ret.add_argument("--output", type=Path, required=True)
     p_ret.add_argument("--cluster-by-doc", action="store_true")
+    p_ret.add_argument("--metric", choices=["strict", "semantic"], default="strict")
 
     p_int = sub.add_parser("interpolate", help="Save a gamma-interpolated LoRA adapter (W0 + gamma * DeltaW)")
     p_int.add_argument("--config", type=Path, default=Path("configs/stage0.yaml"))
@@ -228,11 +235,24 @@ def main() -> None:
     p_sg.add_argument("--output", type=Path, required=True)
     p_sg.add_argument("--tol", type=float, default=0.02)
 
-    p_pc = sub.add_parser("project-cost", help="Project Stages 1-5 CU budget from measured Stage 0 compute_profile.json")
+    p_pc = sub.add_parser("project-cost", help="Project Stages 1-5 GPU-hour budget from compute_profile.json")
     p_pc.add_argument("--profile", type=Path, default=Path("reports/stage0/compute_profile.json"))
-    p_pc.add_argument("--cu-per-hour", type=float, required=True)
-    p_pc.add_argument("--remaining-cu", type=float, default=190.0)
+    p_pc.add_argument("--cu-per-hour", type=float, default=None)
+    p_pc.add_argument("--remaining-cu", type=float, default=None)
+    p_pc.add_argument("--budget-gpu-hours", type=float, default=None)
     p_pc.add_argument("--output", type=Path, default=Path("reports/stage0/budget_projection.json"))
+
+    p_rs = sub.add_parser("rescore-stage0", help="Zero-GPU dual rescoring of saved Stage 0 predictions")
+    p_rs.add_argument("--output-dir", type=Path, default=Path("reports/stage0/rescored"))
+
+    p_bm = sub.add_parser("benchmark-merge", help="Benchmark unmerged PEFT vs isolated merge_and_unload()")
+    p_bm.add_argument("--config", type=Path, default=Path("configs/stage0.yaml"))
+    p_bm.add_argument("--manifest", type=Path, required=True)
+    p_bm.add_argument("--adapter-dir", type=Path, required=True)
+    p_bm.add_argument("--output-dir", type=Path, required=True)
+    p_bm.add_argument("--split", type=str, default="dev")
+    p_bm.add_argument("--batch-size", type=int, default=8)
+    p_bm.add_argument("--max-new-tokens", type=int, default=512)
 
     args = parser.parse_args()
 
@@ -288,6 +308,7 @@ def main() -> None:
             output_dir=args.output_dir,
             use_kd=(args.command == "train-kd"),
             run_name=args.run_name,
+            resume_from_checkpoint=args.resume_from,
         )
         meta = run_sft(tc)
         print(json.dumps({"status": "ok", "run_id": meta["run_id"], "final_loss": meta["final_loss"]}, indent=2))
@@ -318,8 +339,21 @@ def main() -> None:
         )
         if args.backend == "hf":
             kwargs["batch_size"] = args.batch_size
+            kwargs["merge_adapter"] = args.merge_adapter
+            kwargs["resume"] = not args.no_resume
         rep = fn(**kwargs)
-        print(json.dumps({"status": "ok", "accuracy": rep["accuracy"], "n_total": rep["n_total"]}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "status": "ok",
+                    "strict_accuracy": rep["strict_accuracy"],
+                    "semantic_accuracy": rep["semantic_accuracy"],
+                    "format_compliance_rate": rep["format_compliance_rate"],
+                    "n_total": rep["n_total"],
+                },
+                indent=2,
+            )
+        )
 
     elif args.command == "eval-mmlu":
         cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
@@ -331,6 +365,7 @@ def main() -> None:
             fewshot_dev_path=args.fewshot_dev_path,
             split_name=args.split,
             adapter_dir=args.adapter_dir,
+            merge_adapter=args.merge_adapter,
             allow_confirmatory_test=args.allow_confirmatory_test,
             frozen_config_hash=args.frozen_config_hash,
         )
@@ -347,10 +382,33 @@ def main() -> None:
         prof = json.loads(args.profile.read_text(encoding="utf-8"))
         if not prof.get("measured_gpu"):
             raise RuntimeError("compute_profile.json has no measured_gpu yet (GPU validation pending).")
-        proj = project_budget(prof["measured_gpu"], cu_per_hour=args.cu_per_hour, remaining_cu=args.remaining_cu)
+        proj = project_budget(
+            prof["measured_gpu"],
+            cu_per_hour=args.cu_per_hour,
+            remaining_cu=args.remaining_cu,
+            budget_gpu_hours=args.budget_gpu_hours,
+        )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(proj, indent=2), encoding="utf-8")
         print(json.dumps(proj, indent=2))
+
+    elif args.command == "rescore-stage0":
+        summary = rescore_stage0_outputs(output_dir=args.output_dir)
+        print(json.dumps({"status": "ok", "reports": summary["reports"]}, indent=2))
+
+    elif args.command == "benchmark-merge":
+        cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+        summary = benchmark_adapter_merge_hf(
+            model_name_or_path=cfg["model"]["name_or_path"],
+            model_revision=cfg["model"]["revision"],
+            manifest_path=args.manifest,
+            adapter_dir=args.adapter_dir,
+            output_dir=args.output_dir,
+            split_name=args.split,
+            batch_size=args.batch_size,
+            max_new_tokens=args.max_new_tokens,
+        )
+        print(json.dumps(summary, indent=2))
 
     elif args.command == "retention":
         b = json.loads(args.baseline_eval.read_text(encoding="utf-8"))["results"]
@@ -358,13 +416,14 @@ def main() -> None:
         b_map = {x["id"]: x for x in b}
         t_map = {x["id"]: x for x in t}
         ids = sorted(set(b_map.keys()) & set(t_map.keys()))
-        c0 = [bool(b_map[i]["correct"]) for i in ids]
-        c1 = [bool(t_map[i]["correct"]) for i in ids]
+        field = "semantic_correct" if args.metric == "semantic" else "correct"
+        c0 = [bool(b_map[i].get(field, b_map[i]["correct"])) for i in ids]
+        c1 = [bool(t_map[i].get(field, t_map[i]["correct"])) for i in ids]
         docs = [str(b_map[i].get("doc_id", i)) for i in ids] if args.cluster_by_doc else None
         metrics = compute_learning_retention(c0, c1)
         cis = paired_bootstrap_ci(c0, c1, cluster_ids=docs)
         mc = mcnemar_test(metrics.n10, metrics.n01)
-        out = {"metrics": metrics.to_dict(), "bootstrap_ci": cis, "mcnemar": mc}
+        out = {"metric": args.metric, "metrics": metrics.to_dict(), "bootstrap_ci": cis, "mcnemar": mc}
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(out, indent=2), encoding="utf-8")
         print(json.dumps(out, indent=2))

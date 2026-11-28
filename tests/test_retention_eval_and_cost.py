@@ -122,6 +122,11 @@ def test_project_budget_tiers() -> None:
         "hf_eval_50_gen_time_sec": 20.0,
         "vllm_check": {"supported": True, "comparison": {"hf_tokens_per_sec": 100.0, "vllm_tokens_per_sec": 400.0}},
     }
+    p_free = project_budget(fast_gpu)
+    assert p_free["primary_budget_metric"] == "cumulative_gpu_hours"
+    assert "Free Colab T4" in p_free["recommended_degradation_tier"]
+    assert "optional_reference_cu" not in p_free
+
     p_fast = project_budget(fast_gpu, cu_per_hour=5.0, remaining_cu=190.0)
     assert "Tier 0" in p_fast["recommended_degradation_tier"]
 
@@ -131,5 +136,104 @@ def test_project_budget_tiers() -> None:
         "hf_eval_50_gen_time_sec": 300.0,
         "vllm_check": {"supported": False},
     }
-    p_slow = project_budget(slow_gpu, cu_per_hour=11.0, remaining_cu=190.0)
+    p_slow = project_budget(slow_gpu, budget_gpu_hours=5.0)
     assert "Tier 3" in p_slow["recommended_degradation_tier"]
+
+
+def test_grad_accum_window_divisor_and_scaler_skip_accounting() -> None:
+    from finreason_lab.sft import compute_grad_accum_window_divisor
+
+    # Length 5 with grad_accum=4 -> window 0 has [4,4,4,4], incomplete tail window 1 has [1]
+    assert [compute_grad_accum_window_divisor(i, 5, 4) for i in range(5)] == [4, 4, 4, 4, 1]
+    # Length 7 with grad_accum=4 -> window 0 has [4,4,4,4], incomplete tail window 1 has [3,3,3]
+    assert [compute_grad_accum_window_divisor(i, 7, 4) for i in range(7)] == [4, 4, 4, 4, 3, 3, 3]
+
+
+def test_sft_checkpoint_resume_matches_uninterrupted(tmp_path: Path) -> None:
+    cfg_model = Qwen3Config(
+        vocab_size=128,
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=8,
+        max_position_embeddings=128,
+    )
+    manifest = tmp_path / "train.jsonl"
+    save_jsonl(
+        manifest,
+        [{"id": f"ex_{i}", "prompt": f"Q {i}", "target": f"<answer>{i}</answer>"} for i in range(7)],
+    )
+
+    torch.manual_seed(17)
+    base_full = Qwen3ForCausalLM(cfg_model)
+    init_state = {k: v.clone() for k, v in base_full.state_dict().items()}
+    tok = DummyTokenizer(vocab_size=128)
+
+    # Full 2-epoch uninterrupted run with uneven batch count (7 samples / micro_bs 1, grad_accum 4 -> 2 steps/epoch)
+    tcfg_full = TrainConfig(
+        run_name="full_run",
+        model_name_or_path="tiny",
+        model_revision="local",
+        manifest_path=str(manifest),
+        output_dir=str(tmp_path / "full"),
+        seed=42,
+        micro_batch_size=1,
+        grad_accum_steps=4,
+        num_epochs=2,
+        lora_r=4,
+        lora_alpha=8,
+        save_checkpoint_epochs=[0.5, 1.0, 2.0],
+    )
+    meta_full = run_sft(tcfg_full, model_override=base_full, tokenizer_override=tok, verify_reload=False)
+    assert meta_full["attempted_steps"] == 4
+    assert meta_full["completed_optimizer_steps"] == 4
+    assert meta_full["skipped_optimizer_steps"] == 0
+    assert len(meta_full["intermediate_checkpoints"]) == 3
+
+    # Resume from step 2 (epoch 1.0 checkpoint) on an identical initial base model -> exact same final step loss & LoRA norm
+    base_res = Qwen3ForCausalLM(cfg_model)
+    base_res.load_state_dict(init_state)
+    ckpt_mid = meta_full["intermediate_checkpoints"][1]["path"]
+    tcfg_res = TrainConfig(
+        run_name="res_run",
+        model_name_or_path="tiny",
+        model_revision="local",
+        manifest_path=str(manifest),
+        output_dir=str(tmp_path / "resumed"),
+        seed=42,
+        micro_batch_size=1,
+        grad_accum_steps=4,
+        num_epochs=2,
+        lora_r=4,
+        lora_alpha=8,
+        save_checkpoint_epochs=[2.0],
+        resume_from_checkpoint=ckpt_mid,
+    )
+    meta_res = run_sft(tcfg_res, model_override=base_res, tokenizer_override=tok, verify_reload=False)
+    assert meta_res["steps"] == meta_full["steps"] == 4
+    assert meta_res["completed_optimizer_steps"] == 4
+    assert meta_res["final_loss"] == pytest.approx(meta_full["final_loss"], rel=1e-5, abs=1e-6)
+    assert meta_res["lora_delta_norm_after"] == pytest.approx(meta_full["lora_delta_norm_after"], rel=1e-5, abs=1e-6)
+
+
+def test_partial_eval_cache_load(tmp_path: Path) -> None:
+    import json
+    from finreason_lab.evaluate import _load_partial_eval_items
+
+    partial = tmp_path / "eval.json.partial.jsonl"
+    partial.write_text(
+        "\n".join(
+            [
+                json.dumps({"id": "a", "cache_key": "k1", "raw_output": "<answer>1</answer>"}),
+                json.dumps({"id": "b", "cache_key": "stale", "raw_output": "<answer>2</answer>"}),
+                "{corrupt_json_tail",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    loaded = _load_partial_eval_items(partial, {"a": "k1", "b": "k2"})
+    assert list(loaded.keys()) == ["a"]
+

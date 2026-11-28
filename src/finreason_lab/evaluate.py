@@ -1,4 +1,4 @@
-"""Unified evaluation runner with strict dev/test guard, HF & vLLM backends, caching, and MMLU scorer."""
+"""Unified evaluation runner with strict dev/test guard, dual metrics, merge_and_unload, and partial resume."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import gc
 import hashlib
 import json
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,9 @@ import torch.nn.functional as F
 from peft import PeftModel
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from finreason_lab.data import SYSTEM_PROMPT, build_non_thinking_prompt, load_jsonl, sha256_file
+from finreason_lab.data import SYSTEM_PROMPT, load_jsonl, sha256_file
+from finreason_lab.retention import compute_learning_retention, mcnemar_test, paired_bootstrap_ci
+from finreason_lab.sft import _git_sha, compute_source_tree_sha256
 from finreason_lab.verify import compare_answers, compare_gsm8k_answer, compare_mc_answer
 
 
@@ -94,6 +97,59 @@ def _score_record(task_type: str, raw_output: str, rec: dict[str, Any]):
     raise ValueError(f"Unsupported generative eval task_type: {task_type}")
 
 
+def _aggregate_dual_metrics(per_item: list[dict[str, Any]]) -> dict[str, Any]:
+    n = len(per_item)
+    n_strict = sum(1 for x in per_item if x.get("strict_correct", x.get("correct", False)))
+    n_sem = sum(1 for x in per_item if x.get("semantic_correct", x.get("correct", False)))
+    n_fmt = sum(1 for x in per_item if x.get("format_compliant", x.get("parse_status") == "ok"))
+    n_trunc = sum(1 for x in per_item if x.get("truncated", False))
+    n_ambig = sum(1 for x in per_item if x.get("semantic_status") == "ambiguous")
+    strict_breakdown = dict(Counter(str(x.get("strict_status", x.get("parse_status", "unknown"))) for x in per_item))
+    sem_breakdown = dict(Counter(str(x.get("semantic_status", "unknown")) for x in per_item))
+    sem_sources = dict(
+        Counter(str(x.get("semantic_source")) for x in per_item if x.get("semantic_status") == "ok" and x.get("semantic_source"))
+    )
+    return {
+        "n_total": n,
+        "n_correct": n_strict,
+        "accuracy": n_strict / n if n else 0.0,
+        "n_strict_correct": n_strict,
+        "strict_accuracy": n_strict / n if n else 0.0,
+        "n_semantic_correct": n_sem,
+        "semantic_accuracy": n_sem / n if n else 0.0,
+        "n_format_compliant": n_fmt,
+        "format_compliance_rate": n_fmt / n if n else 0.0,
+        "parse_failure_rate": (n - n_fmt) / n if n else 0.0,
+        "truncation_rate": n_trunc / n if n else 0.0,
+        "ambiguous_rate": n_ambig / n if n else 0.0,
+        "strict_parse_breakdown": strict_breakdown,
+        "semantic_parse_breakdown": sem_breakdown,
+        "semantic_source_breakdown": sem_sources,
+    }
+
+
+def _partial_eval_path(output_path: Path) -> Path:
+    return output_path.parent / f"{output_path.name}.partial.jsonl"
+
+
+def _load_partial_eval_items(partial_path: Path, expected_keys: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """Load compatible cached items from an interrupted `.partial.jsonl` evaluation run."""
+    if not partial_path.exists():
+        return {}
+    resumed: dict[str, dict[str, Any]] = {}
+    for line in partial_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        rid = str(row.get("id", ""))
+        if rid and rid in expected_keys and row.get("cache_key") == expected_keys[rid]:
+            resumed[rid] = row
+    return resumed
+
+
 def _run_generative_eval_hf(
     task_type: str,
     model_name_or_path: str,
@@ -110,6 +166,8 @@ def _run_generative_eval_hf(
     allow_confirmatory_test: bool = False,
     frozen_config_hash: str | None = None,
     dataset_revision: str = "stage0",
+    merge_adapter: bool = False,
+    resume: bool = True,
 ) -> dict[str, Any]:
     enforce_split_guard(split_name, allow_confirmatory_test, frozen_config_hash)
     records = load_jsonl(manifest_path)
@@ -120,20 +178,12 @@ def _run_generative_eval_hf(
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "left"
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    use_bf16 = torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 8 and torch.cuda.is_bf16_supported()
-    dtype = torch.bfloat16 if use_bf16 else (torch.float16 if torch.cuda.is_available() else torch.float32)
-    t_load0 = time.perf_counter()
-    model = AutoModelForCausalLM.from_pretrained(
-        model_name_or_path, revision=model_revision, dtype=dtype, low_cpu_mem_usage=True
-    ).to(device)
     adapter_hash = None
     if adapter_dir is not None:
-        model = PeftModel.from_pretrained(model, adapter_dir).to(device)
         w = adapter_dir / "adapter_model.safetensors"
+        if not w.exists():
+            w = adapter_dir / "adapter_model.bin"
         adapter_hash = sha256_file(w) if w.exists() else "adapter_present"
-    model.eval()
-    cold_start_sec = time.perf_counter() - t_load0
 
     prompts = _render_prompts(tokenizer, records, enable_thinking=enable_thinking, fewshot_exemplars=fewshot_exemplars)
     gen_cfg = {
@@ -141,113 +191,164 @@ def _run_generative_eval_hf(
         "do_sample": do_sample,
         "temperature": 0.0 if not do_sample else 0.6,
         "fewshot": len(fewshot_exemplars) if fewshot_exemplars else 0,
+        "merge_adapter": bool(merge_adapter and adapter_dir is not None),
     }
 
-    if torch.cuda.is_available():
-        torch.cuda.reset_peak_memory_stats(device)
+    expected_keys = {
+        rec["id"]: build_cache_key(
+            model_revision,
+            adapter_hash,
+            prompts[idx],
+            enable_thinking,
+            gen_cfg,
+            "hf",
+            torch.__version__,
+            dataset_revision,
+        )
+        for idx, rec in enumerate(records)
+    }
 
-    t_gen0 = time.perf_counter()
-    per_item: list[dict[str, Any]] = []
-    total_prefill_tokens = 0
-    total_gen_tokens = 0
+    partial_path = _partial_eval_path(output_path)
+    resumed_map = _load_partial_eval_items(partial_path, expected_keys) if resume else {}
+    pending_indices = [idx for idx, rec in enumerate(records) if rec["id"] not in resumed_map]
 
-    for i in range(0, len(records), batch_size):
-        batch_recs = records[i : i + batch_size]
-        batch_prompts = prompts[i : i + batch_size]
-        print(f"  [{task_type}] batch {i // batch_size + 1}/{(len(records) + batch_size - 1) // batch_size}", flush=True)
-        enc = tokenizer(batch_prompts, return_tensors="pt", padding=True, truncation=False).to(device)
-        input_len = enc["input_ids"].shape[1]
-        total_prefill_tokens += int(enc["attention_mask"].sum().item())
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    use_bf16 = torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 8 and torch.cuda.is_bf16_supported()
+    dtype = torch.bfloat16 if use_bf16 else (torch.float16 if torch.cuda.is_available() else torch.float32)
 
-        with torch.no_grad():
-            out_ids = model.generate(
-                **enc,
-                max_new_tokens=max_new_tokens,
-                do_sample=do_sample,
-                pad_token_id=tokenizer.pad_token_id,
-                eos_token_id=tokenizer.eos_token_id,
-            )
+    cold_start_sec = 0.0
+    peak_vram_mb = 0.0
+    items_by_id: dict[str, dict[str, Any]] = dict(resumed_map)
 
-        for j, rec in enumerate(batch_recs):
-            gen_slice = out_ids[j, input_len:]
-            eos_positions = (gen_slice == tokenizer.eos_token_id).nonzero(as_tuple=True)[0]
-            if len(eos_positions) > 0:
-                gen_len = int(eos_positions[0].item()) + 1
-                truncated = False
-                gen_slice = gen_slice[:gen_len]
+    if pending_indices:
+        t_load0 = time.perf_counter()
+        model = AutoModelForCausalLM.from_pretrained(
+            model_name_or_path, revision=model_revision, dtype=dtype, low_cpu_mem_usage=True
+        ).to(device)
+        if adapter_dir is not None:
+            peft_m = PeftModel.from_pretrained(model, adapter_dir).to(device)
+            if merge_adapter:
+                model = peft_m.merge_and_unload()
             else:
-                gen_len = int(gen_slice.shape[0])
-                truncated = gen_len >= max_new_tokens
-            total_gen_tokens += gen_len
-            raw_output = tokenizer.decode(gen_slice, skip_special_tokens=True)
-            verdict = _score_record(task_type, raw_output, rec)
+                model = peft_m
+        model.eval()
+        cold_start_sec = time.perf_counter() - t_load0
 
-            per_item.append(
-                {
-                    "id": rec["id"],
-                    "doc_id": rec.get("doc_id") or rec.get("subset"),
-                    "cache_key": build_cache_key(
-                        model_revision,
-                        adapter_hash,
-                        batch_prompts[j],
-                        enable_thinking,
-                        gen_cfg,
-                        "hf",
-                        torch.__version__,
-                        dataset_revision,
-                    ),
-                    "raw_output": raw_output,
-                    "gen_tokens": gen_len,
-                    "truncated": truncated,
-                    "correct": verdict.correct,
-                    "parse_status": verdict.parse_status,
-                    "pred_raw": verdict.pred_raw,
-                    "gold_answer": rec["gold_answer"],
-                    "reason": verdict.reason,
-                }
-            )
+        if torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats(device)
 
-    gen_time_sec = time.perf_counter() - t_gen0
-    peak_vram_mb = (
-        float(torch.cuda.max_memory_allocated(device) / (1024.0 * 1024.0)) if torch.cuda.is_available() else 0.0
-    )
+        partial_path.parent.mkdir(parents=True, exist_ok=True)
+        with partial_path.open("a" if (resume and resumed_map) else "w", encoding="utf-8", newline="\n") as pf:
+            total_batches = (len(pending_indices) + batch_size - 1) // batch_size
+            for b_i in range(0, len(pending_indices), batch_size):
+                batch_idx_slice = pending_indices[b_i : b_i + batch_size]
+                batch_recs = [records[idx] for idx in batch_idx_slice]
+                batch_prompts = [prompts[idx] for idx in batch_idx_slice]
+                print(
+                    f"  [{task_type}] batch {b_i // batch_size + 1}/{total_batches} "
+                    f"(resumed={len(resumed_map)}/{len(records)})",
+                    flush=True,
+                )
+                enc = tokenizer(batch_prompts, return_tensors="pt", padding=True, truncation=False).to(device)
+                input_len = enc["input_ids"].shape[1]
+                prefill_toks = int(enc["attention_mask"].sum().item())
 
-    n = len(per_item)
-    n_correct = sum(1 for x in per_item if x["correct"])
-    n_parse_fail = sum(1 for x in per_item if x["parse_status"] != "ok")
-    n_truncated = sum(1 for x in per_item if x["truncated"])
+                t_b0 = time.perf_counter()
+                with torch.no_grad():
+                    out_ids = model.generate(
+                        **enc,
+                        max_new_tokens=max_new_tokens,
+                        do_sample=do_sample,
+                        pad_token_id=tokenizer.pad_token_id,
+                        eos_token_id=tokenizer.eos_token_id,
+                    )
+                batch_gen_sec = time.perf_counter() - t_b0
+                per_item_gen_sec = batch_gen_sec / max(1, len(batch_recs))
+                per_item_prefill = prefill_toks / max(1, len(batch_recs))
+
+                for j, rec in enumerate(batch_recs):
+                    gen_slice = out_ids[j, input_len:]
+                    eos_positions = (gen_slice == tokenizer.eos_token_id).nonzero(as_tuple=True)[0]
+                    if len(eos_positions) > 0:
+                        gen_len = int(eos_positions[0].item()) + 1
+                        truncated = False
+                        gen_slice = gen_slice[:gen_len]
+                    else:
+                        gen_len = int(gen_slice.shape[0])
+                        truncated = gen_len >= max_new_tokens
+                    raw_output = tokenizer.decode(gen_slice, skip_special_tokens=True)
+                    verdict = _score_record(task_type, raw_output, rec)
+
+                    item_row = {
+                        "id": rec["id"],
+                        "doc_id": rec.get("doc_id") or rec.get("subset"),
+                        "cache_key": expected_keys[rec["id"]],
+                        "raw_output": raw_output,
+                        "gen_tokens": gen_len,
+                        "truncated": truncated,
+                        "prefill_tokens": per_item_prefill,
+                        "item_gen_sec": per_item_gen_sec,
+                        "correct": verdict.strict_correct,
+                        "strict_correct": verdict.strict_correct,
+                        "semantic_correct": verdict.semantic_correct,
+                        "format_compliant": verdict.format_compliant,
+                        "parse_status": verdict.strict_status,
+                        "strict_status": verdict.strict_status,
+                        "semantic_status": verdict.semantic_status,
+                        "semantic_source": verdict.semantic_source,
+                        "pred_raw": verdict.pred_raw,
+                        "semantic_pred_raw": verdict.semantic_pred_raw,
+                        "gold_answer": rec["gold_answer"],
+                        "reason": verdict.reason,
+                        "semantic_reason": verdict.semantic_reason,
+                    }
+                    items_by_id[rec["id"]] = item_row
+                    pf.write(json.dumps(item_row, ensure_ascii=False) + "\n")
+                pf.flush()
+
+        peak_vram_mb = (
+            float(torch.cuda.max_memory_allocated(device) / (1024.0 * 1024.0)) if torch.cuda.is_available() else 0.0
+        )
+        del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    per_item = [items_by_id[rec["id"]] for rec in records]
+    total_prefill_tokens = int(round(sum(float(x.get("prefill_tokens", 0.0)) for x in per_item)))
+    total_gen_tokens = sum(int(x["gen_tokens"]) for x in per_item)
+    gen_time_sec = sum(float(x.get("item_gen_sec", 0.0)) for x in per_item)
+    agg = _aggregate_dual_metrics(per_item)
 
     report = {
         "status": "completed",
         "task_type": task_type,
         "backend": "hf",
+        "git_sha": _git_sha(),
+        "source_tree_sha256": compute_source_tree_sha256(),
         "model_name_or_path": model_name_or_path,
         "model_revision": model_revision,
         "adapter_dir": str(adapter_dir) if adapter_dir else None,
         "adapter_hash": adapter_hash,
+        "adapter_merged": bool(merge_adapter and adapter_dir is not None),
+        "resumed_items": len(resumed_map),
         "split": split_name,
         "enable_thinking": enable_thinking,
         "generation_config": gen_cfg,
-        "n_total": n,
-        "n_correct": n_correct,
-        "accuracy": n_correct / n if n else 0.0,
-        "parse_failure_rate": n_parse_fail / n if n else 0.0,
-        "truncation_rate": n_truncated / n if n else 0.0,
+        **agg,
         "cold_start_sec": cold_start_sec,
         "gen_time_sec": gen_time_sec,
         "total_prefill_tokens": total_prefill_tokens,
         "total_gen_tokens": total_gen_tokens,
         "gen_tokens_per_sec": total_gen_tokens / max(gen_time_sec, 1e-6),
-        "examples_per_hour": (n / max(gen_time_sec, 1e-6)) * 3600.0,
+        "examples_per_hour": (len(per_item) / max(gen_time_sec, 1e-6)) * 3600.0,
         "peak_vram_mb": peak_vram_mb,
         "results": per_item,
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    del model
-    gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    if partial_path.exists():
+        partial_path.unlink()
     return report
 
 
@@ -332,21 +433,30 @@ def _run_generative_eval_vllm(
                 "raw_output": raw_output,
                 "gen_tokens": gen_len,
                 "truncated": truncated,
-                "correct": verdict.correct,
-                "parse_status": verdict.parse_status,
+                "correct": verdict.strict_correct,
+                "strict_correct": verdict.strict_correct,
+                "semantic_correct": verdict.semantic_correct,
+                "format_compliant": verdict.format_compliant,
+                "parse_status": verdict.strict_status,
+                "strict_status": verdict.strict_status,
+                "semantic_status": verdict.semantic_status,
+                "semantic_source": verdict.semantic_source,
                 "pred_raw": verdict.pred_raw,
+                "semantic_pred_raw": verdict.semantic_pred_raw,
                 "gold_answer": rec["gold_answer"],
                 "reason": verdict.reason,
+                "semantic_reason": verdict.semantic_reason,
             }
         )
 
-    n = len(per_item)
-    n_correct = sum(1 for x in per_item if x["correct"])
+    agg = _aggregate_dual_metrics(per_item)
     report = {
         "status": "completed",
         "task_type": task_type,
         "backend": "vllm",
         "vllm_version": getattr(vllm, "__version__", "unknown"),
+        "git_sha": _git_sha(),
+        "source_tree_sha256": compute_source_tree_sha256(),
         "model_name_or_path": model_name_or_path,
         "model_revision": model_revision,
         "adapter_dir": str(adapter_dir) if adapter_dir else None,
@@ -354,16 +464,12 @@ def _run_generative_eval_vllm(
         "split": split_name,
         "enable_thinking": enable_thinking,
         "generation_config": gen_cfg,
-        "n_total": n,
-        "n_correct": n_correct,
-        "accuracy": n_correct / n if n else 0.0,
-        "parse_failure_rate": sum(1 for x in per_item if x["parse_status"] != "ok") / n if n else 0.0,
-        "truncation_rate": sum(1 for x in per_item if x["truncated"]) / n if n else 0.0,
+        **agg,
         "cold_start_sec": cold_start_sec,
         "gen_time_sec": gen_time_sec,
         "total_gen_tokens": total_gen_tokens,
         "gen_tokens_per_sec": total_gen_tokens / max(gen_time_sec, 1e-6),
-        "examples_per_hour": (n / max(gen_time_sec, 1e-6)) * 3600.0,
+        "examples_per_hour": (len(per_item) / max(gen_time_sec, 1e-6)) * 3600.0,
         "results": per_item,
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -399,6 +505,258 @@ def evaluate_finesse_mc_vllm(**kwargs: Any) -> dict[str, Any]:
     return _run_generative_eval_vllm(task_type="finesse_mc", **kwargs)
 
 
+def benchmark_adapter_merge_hf(
+    model_name_or_path: str,
+    model_revision: str,
+    manifest_path: Path,
+    adapter_dir: Path,
+    output_dir: Path,
+    task_type: str = "finqa",
+    split_name: str = "dev",
+    max_new_tokens: int = 512,
+    batch_size: int = 8,
+    allow_confirmatory_test: bool = False,
+    frozen_config_hash: str | None = None,
+) -> dict[str, Any]:
+    """Compare unmerged PEFT vs isolated `merge_and_unload()` on logits, answers, throughput, and VRAM."""
+    enforce_split_guard(split_name, allow_confirmatory_test, frozen_config_hash)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    w_file = adapter_dir / "adapter_model.safetensors"
+    if not w_file.exists():
+        w_file = adapter_dir / "adapter_model.bin"
+    hash_before = sha256_file(w_file) if w_file.exists() else None
+
+    records = load_jsonl(manifest_path)
+    tokenizer = AutoTokenizer.from_pretrained(model_name_or_path, revision=model_revision)
+    if tokenizer.pad_token_id is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    tokenizer.padding_side = "left"
+    probe_prompt = _render_prompts(tokenizer, records[:2], enable_thinking=False)
+    enc = tokenizer(probe_prompt, return_tensors="pt", padding=True, truncation=True, max_length=512)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    use_bf16 = torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 8 and torch.cuda.is_bf16_supported()
+    dtype = torch.bfloat16 if use_bf16 else (torch.float16 if torch.cuda.is_available() else torch.float32)
+
+    def _probe_logits(merged: bool) -> torch.Tensor:
+        base = AutoModelForCausalLM.from_pretrained(
+            model_name_or_path, revision=model_revision, dtype=dtype, low_cpu_mem_usage=True
+        ).to(device)
+        m = PeftModel.from_pretrained(base, adapter_dir).to(device)
+        if merged:
+            m = m.merge_and_unload()
+        m.eval()
+        with torch.no_grad():
+            logits = m(
+                input_ids=enc["input_ids"].to(device),
+                attention_mask=enc["attention_mask"].to(device),
+                use_cache=False,
+            ).logits.detach().cpu()
+        del m
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        return logits
+
+    logits_unmerged = _probe_logits(merged=False)
+    logits_merged = _probe_logits(merged=True)
+    logit_diff = (logits_unmerged.float() - logits_merged.float()).abs()
+
+    unmerged_rep = _run_generative_eval_hf(
+        task_type=task_type,
+        model_name_or_path=model_name_or_path,
+        model_revision=model_revision,
+        manifest_path=manifest_path,
+        output_path=output_dir / "unmerged_eval.json",
+        split_name=split_name,
+        adapter_dir=adapter_dir,
+        max_new_tokens=max_new_tokens,
+        batch_size=batch_size,
+        merge_adapter=False,
+        allow_confirmatory_test=allow_confirmatory_test,
+        frozen_config_hash=frozen_config_hash,
+        resume=False,
+    )
+    merged_rep = _run_generative_eval_hf(
+        task_type=task_type,
+        model_name_or_path=model_name_or_path,
+        model_revision=model_revision,
+        manifest_path=manifest_path,
+        output_path=output_dir / "merged_eval.json",
+        split_name=split_name,
+        adapter_dir=adapter_dir,
+        max_new_tokens=max_new_tokens,
+        batch_size=batch_size,
+        merge_adapter=True,
+        allow_confirmatory_test=allow_confirmatory_test,
+        frozen_config_hash=frozen_config_hash,
+        resume=False,
+    )
+    hash_after = sha256_file(w_file) if w_file.exists() else None
+
+    u_map = {r["id"]: r for r in unmerged_rep["results"]}
+    m_map = {r["id"]: r for r in merged_rep["results"]}
+    common = sorted(set(u_map) & set(m_map))
+    n = len(common)
+    speedup = merged_rep["gen_tokens_per_sec"] / max(unmerged_rep["gen_tokens_per_sec"], 1e-6)
+
+    summary = {
+        "manifest": str(manifest_path),
+        "n_items": n,
+        "adapter_dir": str(adapter_dir),
+        "adapter_sha256_before": hash_before,
+        "adapter_sha256_after": hash_after,
+        "adapter_unchanged": hash_before == hash_after,
+        "max_logit_diff": float(logit_diff.max().item()),
+        "mean_logit_diff": float(logit_diff.mean().item()),
+        "exact_text_match_rate": sum(1 for k in common if u_map[k]["raw_output"] == m_map[k]["raw_output"]) / max(1, n),
+        "strict_verdict_agreement_rate": sum(1 for k in common if u_map[k]["strict_correct"] == m_map[k]["strict_correct"]) / max(1, n),
+        "semantic_verdict_agreement_rate": sum(1 for k in common if u_map[k]["semantic_correct"] == m_map[k]["semantic_correct"]) / max(1, n),
+        "unmerged_strict_accuracy": unmerged_rep["strict_accuracy"],
+        "merged_strict_accuracy": merged_rep["strict_accuracy"],
+        "unmerged_semantic_accuracy": unmerged_rep["semantic_accuracy"],
+        "merged_semantic_accuracy": merged_rep["semantic_accuracy"],
+        "unmerged_gen_time_sec": unmerged_rep["gen_time_sec"],
+        "merged_gen_time_sec": merged_rep["gen_time_sec"],
+        "unmerged_tokens_per_sec": unmerged_rep["gen_tokens_per_sec"],
+        "merged_tokens_per_sec": merged_rep["gen_tokens_per_sec"],
+        "speedup_ratio": speedup,
+        "unmerged_peak_vram_mb": unmerged_rep["peak_vram_mb"],
+        "merged_peak_vram_mb": merged_rep["peak_vram_mb"],
+    }
+    (output_dir / "merge_benchmark.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    return summary
+
+
+def rescore_saved_report(
+    saved_report_path: Path,
+    manifest_path: Path,
+    task_type: str,
+    output_path: Path,
+) -> dict[str, Any]:
+    """Zero-GPU rescore of an existing evaluation report without modifying original raw predictions."""
+    orig = json.loads(saved_report_path.read_text(encoding="utf-8"))
+    manifest_map: dict[str, dict[str, Any]] = {}
+    if task_type == "finqa":
+        raw_dev = Path("data/raw/finqa/dev.json")
+        if raw_dev.exists():
+            for row in json.loads(raw_dev.read_text(encoding="utf-8")):
+                qa = row.get("qa", {}) or {}
+                manifest_map[str(row["id"])] = {
+                    "id": str(row["id"]),
+                    "gold_answer": qa.get("answer", ""),
+                    "gold_exe_ans": qa.get("exe_ans"),
+                }
+    manifest_map.update({r["id"]: r for r in load_jsonl(manifest_path)})
+
+    rescored_items: list[dict[str, Any]] = []
+    for item in orig.get("results", []):
+        rid = item["id"]
+        ref = manifest_map.get(rid, item)
+        verdict = _score_record(task_type, item["raw_output"], ref)
+        rescored_items.append(
+            {
+                **item,
+                "legacy_correct": bool(item.get("correct", False)),
+                "legacy_parse_status": item.get("parse_status"),
+                "correct": verdict.strict_correct,
+                "strict_correct": verdict.strict_correct,
+                "semantic_correct": verdict.semantic_correct,
+                "format_compliant": verdict.format_compliant,
+                "parse_status": verdict.strict_status,
+                "strict_status": verdict.strict_status,
+                "semantic_status": verdict.semantic_status,
+                "semantic_source": verdict.semantic_source,
+                "pred_raw": verdict.pred_raw,
+                "semantic_pred_raw": verdict.semantic_pred_raw,
+                "reason": verdict.reason,
+                "semantic_reason": verdict.semantic_reason,
+            }
+        )
+
+    agg = _aggregate_dual_metrics(rescored_items)
+    n = agg["n_total"]
+    legacy_acc = sum(1 for x in rescored_items if x["legacy_correct"]) / n if n else 0.0
+    rescored = {
+        "status": "rescored_zero_gpu",
+        "source_report": str(saved_report_path),
+        "task_type": task_type,
+        "split": orig.get("split"),
+        "adapter_dir": orig.get("adapter_dir"),
+        "enable_thinking": orig.get("enable_thinking", False),
+        "legacy_accuracy": legacy_acc,
+        **agg,
+        "gen_time_sec": orig.get("gen_time_sec"),
+        "gen_tokens_per_sec": orig.get("gen_tokens_per_sec"),
+        "results": rescored_items,
+    }
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(rescored, indent=2, ensure_ascii=False), encoding="utf-8")
+    return rescored
+
+
+def rescore_stage0_outputs(output_dir: Path = Path("reports/stage0/rescored")) -> dict[str, Any]:
+    """Re-score saved Stage 0 baseline and smoke D2 predictions under legacy vs strict vs semantic rules."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    specs = [
+        ("base_finqa", "finqa", Path("reports/stage0/baseline_dev.json"), Path("data/manifests/stage0/finqa_stage0_dev_50.jsonl")),
+        ("smoke_finqa", "finqa", Path("experiments/stage0_smoke_d2_seed42/dev_eval_hf.json"), Path("data/manifests/stage0/finqa_stage0_dev_50.jsonl")),
+        ("base_gsm8k", "gsm8k", Path("reports/stage0/baseline_gsm8k_dev_30.json"), Path("data/manifests/stage0/gsm8k_stage0_dev_30.jsonl")),
+        ("smoke_gsm8k", "gsm8k", Path("experiments/stage0_smoke_d2_seed42/gsm8k_dev_30_hf.json"), Path("data/manifests/stage0/gsm8k_stage0_dev_30.jsonl")),
+        ("base_finesse", "finesse_mc", Path("reports/stage0/baseline_finesse_dev_30.json"), Path("data/manifests/stage0/finesse_clean_dev_30.jsonl")),
+        ("smoke_finesse", "finesse_mc", Path("experiments/stage0_smoke_d2_seed42/finesse_dev_30_hf.json"), Path("data/manifests/stage0/finesse_clean_dev_30.jsonl")),
+    ]
+
+    rescored_reports: dict[str, dict[str, Any]] = {}
+    summaries: dict[str, Any] = {}
+    for key, ttype, src_path, man_path in specs:
+        if not src_path.exists():
+            continue
+        rep = rescore_saved_report(src_path, man_path, ttype, output_dir / f"{key}.json")
+        rescored_reports[key] = rep
+        summaries[key] = {
+            "source": str(src_path),
+            "n_total": rep["n_total"],
+            "legacy_accuracy": round(rep["legacy_accuracy"], 4),
+            "strict_accuracy": round(rep["strict_accuracy"], 4),
+            "semantic_accuracy": round(rep["semantic_accuracy"], 4),
+            "format_compliance_rate": round(rep["format_compliance_rate"], 4),
+            "truncation_rate": round(rep["truncation_rate"], 4),
+            "ambiguous_rate": round(rep["ambiguous_rate"], 4),
+            "strict_parse_breakdown": rep["strict_parse_breakdown"],
+            "semantic_parse_breakdown": rep["semantic_parse_breakdown"],
+            "semantic_source_breakdown": rep["semantic_source_breakdown"],
+        }
+
+    def _matrix_pair(base_key: str, tr_key: str, mode: str) -> dict[str, Any]:
+        b_map = {x["id"]: x for x in rescored_reports[base_key]["results"]}
+        t_map = {x["id"]: x for x in rescored_reports[tr_key]["results"]}
+        ids = sorted(set(b_map) & set(t_map))
+        field = {"legacy": "legacy_correct", "strict": "strict_correct", "semantic": "semantic_correct"}[mode]
+        c0 = [bool(b_map[i][field]) for i in ids]
+        c1 = [bool(t_map[i][field]) for i in ids]
+        docs = [str(b_map[i].get("doc_id") or i) for i in ids]
+        m = compute_learning_retention(c0, c1)
+        cis = paired_bootstrap_ci(c0, c1, cluster_ids=docs)
+        mc = mcnemar_test(m.n10, m.n01)
+        return {"metrics": m.to_dict(), "bootstrap_ci": cis, "mcnemar": mc}
+
+    matrices = {
+        domain: {mode: _matrix_pair(f"base_{domain}", f"smoke_{domain}", mode) for mode in ("legacy", "strict", "semantic")}
+        for domain in ("finqa", "gsm8k", "finesse")
+        if f"base_{domain}" in rescored_reports and f"smoke_{domain}" in rescored_reports
+    }
+
+    summary_payload = {
+        "protocol_note": "Zero-GPU rescore; original Stage 0 raw prediction JSONs remain untouched.",
+        "reports": summaries,
+        "learning_forgetting_matrices": matrices,
+    }
+    Path("reports/stage0/stage0_rescore_summary.json").write_text(
+        json.dumps(summary_payload, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    return summary_payload
+
+
 def compare_backends(hf_report: dict[str, Any], vllm_report: dict[str, Any]) -> dict[str, Any]:
     """Compare HF and vLLM evaluation consistency on identical prompts."""
     hf_map = {r["id"]: r for r in hf_report["results"]}
@@ -427,10 +785,7 @@ def score_multiple_choice_loglik(
     choices: list[str],
     normalize_by_length: bool = True,
 ) -> dict[str, Any]:
-    """Score multiple-choice options by conditional log-likelihood (MMLU protocol).
-
-    Avoids long free-form generation. Supports single-token and multi-token options cleanly.
-    """
+    """Score multiple-choice options by conditional log-likelihood (MMLU protocol)."""
     device = next(model.parameters()).device
     prompt_ids = tokenizer.encode(prompt_text, add_special_tokens=False)
     scores: list[float] = []
@@ -442,7 +797,6 @@ def score_multiple_choice_loglik(
             cont_len = max(1, len(full_ids) - len(prompt_ids))
             inp = torch.tensor([full_ids], dtype=torch.long, device=device)
             logits = model(input_ids=inp, use_cache=False).logits[0]
-            # Log-probs for continuation tokens full_ids[len(prompt_ids):]
             log_probs = F.log_softmax(logits[:-1, :].float(), dim=-1)
             start_pos = len(full_ids) - cont_len - 1
             total_lp = 0.0
@@ -478,6 +832,7 @@ def evaluate_mc_loglik_hf(
     normalize_by_length: bool = True,
     allow_confirmatory_test: bool = False,
     frozen_config_hash: str | None = None,
+    merge_adapter: bool = False,
 ) -> dict[str, Any]:
     """Evaluate MMLU multiple-choice accuracy via conditional log-likelihood (non-generative)."""
     enforce_split_guard(split_name, allow_confirmatory_test, frozen_config_hash)
@@ -494,9 +849,10 @@ def evaluate_mc_loglik_hf(
     ).to(device)
     adapter_hash = None
     if adapter_dir is not None:
-        model = PeftModel.from_pretrained(model, adapter_dir).to(device)
         w = adapter_dir / "adapter_model.safetensors"
         adapter_hash = sha256_file(w) if w.exists() else "adapter_present"
+        peft_m = PeftModel.from_pretrained(model, adapter_dir).to(device)
+        model = peft_m.merge_and_unload() if merge_adapter else peft_m
     model.eval()
     cold_start_sec = time.perf_counter() - t_load0
 
@@ -543,10 +899,13 @@ def evaluate_mc_loglik_hf(
         "status": "completed",
         "task_type": "mmlu_loglik",
         "backend": "hf",
+        "git_sha": _git_sha(),
+        "source_tree_sha256": compute_source_tree_sha256(),
         "model_name_or_path": model_name_or_path,
         "model_revision": model_revision,
         "adapter_dir": str(adapter_dir) if adapter_dir else None,
         "adapter_hash": adapter_hash,
+        "adapter_merged": bool(merge_adapter and adapter_dir is not None),
         "split": split_name,
         "single_token_candidates": single_token_candidates,
         "length_normalized": normalize_by_length,

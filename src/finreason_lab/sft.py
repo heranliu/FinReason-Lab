@@ -1,10 +1,12 @@
-"""LoRA SFT and Frozen-Teacher Self-Distillation training loop with integrity & reload checks."""
+"""LoRA SFT and Frozen-Teacher Self-Distillation training loop with exact accum, GradScaler tracking, and full resume."""
 
 from __future__ import annotations
 
 import gc
+import hashlib
 import json
 import math
+import random
 import subprocess
 import time
 import uuid
@@ -15,7 +17,7 @@ from typing import Any
 import torch
 import yaml
 from peft import LoraConfig, PeftModel, TaskType, get_peft_model
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, Subset
 from transformers import AutoModelForCausalLM, AutoTokenizer, get_cosine_schedule_with_warmup
 
 from finreason_lab.data import build_non_thinking_example, load_jsonl, sha256_file
@@ -60,7 +62,10 @@ class TrainConfig:
     kd_temperature: float = 1.0
     kd_chunk_size: int = 512
     dtype: str = "auto"
+    loss_reduction_policy: str = "per_sample_mean_over_window"
     save_checkpoint_fractions: list[float] = field(default_factory=lambda: [0.5, 1.0])
+    save_checkpoint_epochs: list[float] | None = None
+    resume_from_checkpoint: str | None = None
 
     @classmethod
     def from_yaml(
@@ -70,12 +75,15 @@ class TrainConfig:
         output_dir: str,
         use_kd: bool = False,
         run_name: str | None = None,
+        resume_from_checkpoint: str | None = None,
     ) -> "TrainConfig":
         cfg = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
         m = cfg["model"]
         l = cfg["lora"]
         t = cfg["training"]
         d = cfg["distillation"]
+        ckpt_epochs = t.get("save_checkpoint_epochs")
+        ckpt_fracs = t.get("save_checkpoint_fractions", [0.5, 1.0])
         return cls(
             run_name=run_name or cfg.get("run_name", "finreason_run"),
             model_name_or_path=m["name_or_path"],
@@ -100,6 +108,10 @@ class TrainConfig:
             kd_temperature=float(d["temperature"]),
             kd_chunk_size=int(d["chunk_size"]),
             dtype=str(m.get("dtype", "auto")),
+            loss_reduction_policy=str(t.get("loss_reduction_policy", "per_sample_mean_over_window")),
+            save_checkpoint_fractions=[float(x) for x in ckpt_fracs],
+            save_checkpoint_epochs=[float(x) for x in ckpt_epochs] if ckpt_epochs is not None else None,
+            resume_from_checkpoint=resume_from_checkpoint,
         )
 
 
@@ -166,6 +178,19 @@ def _git_sha() -> str:
         return "uncommitted_or_no_git"
 
 
+def compute_source_tree_sha256(src_dir: Path | None = None) -> str:
+    """Deterministic SHA256 digest of all package Python sources for non-git/Colab traceability."""
+    root = src_dir or Path(__file__).resolve().parent
+    h = hashlib.sha256()
+    for py_path in sorted(root.rglob("*.py")):
+        rel = str(py_path.relative_to(root)).replace("\\", "/")
+        h.update(rel.encode("utf-8"))
+        h.update(b"\0")
+        h.update(py_path.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
 def _base_param_checksum(model: torch.nn.Module) -> float:
     total = 0.0
     for name, p in model.named_parameters():
@@ -175,9 +200,94 @@ def _base_param_checksum(model: torch.nn.Module) -> float:
 
 
 def _set_seed(seed: int) -> None:
+    random.seed(seed)
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+
+
+def compute_grad_accum_window_divisor(batch_idx: int, total_batches: int, grad_accum_steps: int) -> int:
+    """Return exact micro-batch count in the accumulation window containing `batch_idx`.
+
+    Fixes incomplete final windows so every micro-batch in that tail window receives equal weight
+    1 / window_size (instead of dividing earlier tail batches by full `grad_accum_steps`).
+    """
+    window_start = (batch_idx // grad_accum_steps) * grad_accum_steps
+    return max(1, min(grad_accum_steps, total_batches - window_start))
+
+
+def _resolve_checkpoint_step_targets(
+    config: TrainConfig, steps_per_epoch: int, total_steps: int
+) -> dict[int, float]:
+    """Map optimizer step indices to checkpoint milestones (fraction of total or explicit epochs)."""
+    targets: dict[int, float] = {}
+    if config.save_checkpoint_epochs:
+        for ep in sorted(set(float(e) for e in config.save_checkpoint_epochs)):
+            if 0.0 < ep <= float(config.num_epochs) + 1e-9:
+                step_idx = max(1, min(total_steps, int(round(ep * steps_per_epoch))))
+                targets[step_idx] = ep
+        return targets
+    for frac in sorted(set(float(f) for f in config.save_checkpoint_fractions)):
+        if 0.0 < frac < 1.0:
+            step_idx = max(1, min(total_steps, int(round(frac * total_steps))))
+            targets[step_idx] = frac
+    return targets
+
+
+def _epoch_ordered_loader(
+    dataset: TokenizedSFTDataset,
+    epoch: int,
+    seed: int,
+    micro_batch_size: int,
+    pad_token_id: int,
+) -> DataLoader:
+    """Deterministic per-epoch sample order enabling exact batch-level checkpoint resume."""
+    indices = list(range(len(dataset)))
+    random.Random(seed + epoch).shuffle(indices)
+    subset = Subset(dataset, indices)
+    return DataLoader(
+        subset,
+        batch_size=micro_batch_size,
+        shuffle=False,
+        collate_fn=lambda b: collate_sft_batch(b, pad_token_id=pad_token_id),
+    )
+
+
+def _save_training_checkpoint(
+    ckpt_dir: Path,
+    model: torch.nn.Module,
+    optimizer: torch.optim.Optimizer,
+    scheduler: Any,
+    scaler: torch.amp.GradScaler,
+    epoch: int,
+    next_batch_idx: int,
+    global_step: int,
+    attempted_steps: int,
+    completed_optimizer_steps: int,
+    skipped_optimizer_steps: int,
+    step_logs: list[dict[str, Any]],
+    saved_checkpoints: list[dict[str, Any]],
+) -> None:
+    """Save adapter weights alongside full optimizer, scheduler, GradScaler, RNG, and position state."""
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    model.save_pretrained(ckpt_dir)
+    state = {
+        "epoch": epoch,
+        "next_batch_idx": next_batch_idx,
+        "global_step": global_step,
+        "attempted_steps": attempted_steps,
+        "completed_optimizer_steps": completed_optimizer_steps,
+        "skipped_optimizer_steps": skipped_optimizer_steps,
+        "optimizer_state_dict": optimizer.state_dict(),
+        "scheduler_state_dict": scheduler.state_dict(),
+        "scaler_state_dict": scaler.state_dict(),
+        "rng_state_python": random.getstate(),
+        "rng_state_torch": torch.get_rng_state(),
+        "rng_state_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+        "step_logs": step_logs,
+        "saved_checkpoints": saved_checkpoints,
+    }
+    torch.save(state, ckpt_dir / "trainer_state.pt")
 
 
 def run_sft(
@@ -186,7 +296,7 @@ def run_sft(
     tokenizer_override: Any | None = None,
     verify_reload: bool = True,
 ) -> dict[str, Any]:
-    """Execute LoRA SFT (or frozen-teacher KD SFT), save adapter, and verify base freeze + reload."""
+    """Execute LoRA SFT (or frozen-teacher KD SFT) with exact window reduction and resume support."""
     _set_seed(config.seed)
     out_dir = Path(config.output_dir)
     adapter_dir = out_dir / "adapter"
@@ -214,12 +324,10 @@ def run_sft(
     if len(dataset) == 0:
         raise ValueError(f"Empty dataset loaded from {manifest_path}")
 
-    loader = DataLoader(
-        dataset,
-        batch_size=config.micro_batch_size,
-        shuffle=True,
-        collate_fn=lambda b: collate_sft_batch(b, pad_token_id=int(tokenizer.pad_token_id)),
-    )
+    batches_per_epoch = math.ceil(len(dataset) / config.micro_batch_size)
+    steps_per_epoch = max(1, math.ceil(batches_per_epoch / config.grad_accum_steps))
+    total_steps = steps_per_epoch * config.num_epochs
+    warmup_steps = int(total_steps * config.warmup_ratio)
 
     if model_override is not None:
         base_model = model_override
@@ -235,21 +343,24 @@ def run_sft(
             base_model.enable_input_require_grads()
             base_model.config.use_cache = False
 
-    lora_cfg = LoraConfig(
-        task_type=TaskType.CAUSAL_LM,
-        r=config.lora_r,
-        lora_alpha=config.lora_alpha,
-        lora_dropout=config.lora_dropout,
-        target_modules=config.target_modules,
-        bias="none",
-    )
-    model = get_peft_model(base_model, lora_cfg)
+    resume_dir = Path(config.resume_from_checkpoint) if config.resume_from_checkpoint else None
+    if resume_dir is not None:
+        model = PeftModel.from_pretrained(base_model, resume_dir, is_trainable=True).to(device)
+    else:
+        lora_cfg = LoraConfig(
+            task_type=TaskType.CAUSAL_LM,
+            r=config.lora_r,
+            lora_alpha=config.lora_alpha,
+            lora_dropout=config.lora_dropout,
+            target_modules=config.target_modules,
+            bias="none",
+        )
+        model = get_peft_model(base_model, lora_cfg)
     model.train()
 
     use_fp16_amp = device.type == "cuda" and torch_dtype == torch.float16
     use_bf16_amp = device.type == "cuda" and torch_dtype == torch.bfloat16
     if use_fp16_amp:
-        # Keep frozen base in FP16 while promoting trainable LoRA parameters to FP32 for GradScaler stability
         for p in model.parameters():
             if p.requires_grad:
                 p.data = p.data.float()
@@ -265,26 +376,57 @@ def run_sft(
         lr=config.learning_rate,
         weight_decay=config.weight_decay,
     )
-    steps_per_epoch = max(1, math.ceil(len(loader) / config.grad_accum_steps))
-    total_steps = steps_per_epoch * config.num_epochs
-    warmup_steps = int(total_steps * config.warmup_ratio)
     scheduler = get_cosine_schedule_with_warmup(optimizer, num_warmup_steps=warmup_steps, num_training_steps=total_steps)
+
+    start_epoch = 0
+    resume_batch_idx = 0
+    global_step = 0
+    attempted_steps = 0
+    completed_optimizer_steps = 0
+    skipped_optimizer_steps = 0
+    step_logs: list[dict[str, Any]] = []
+    saved_checkpoints: list[dict[str, Any]] = []
+
+    if resume_dir is not None:
+        state_file = resume_dir / "trainer_state.pt"
+        if not state_file.exists():
+            raise FileNotFoundError(f"Cannot resume: missing {state_file}")
+        ckpt_state = torch.load(state_file, map_location="cpu", weights_only=False)
+        optimizer.load_state_dict(ckpt_state["optimizer_state_dict"])
+        scheduler.load_state_dict(ckpt_state["scheduler_state_dict"])
+        if use_fp16_amp and ckpt_state.get("scaler_state_dict"):
+            scaler.load_state_dict(ckpt_state["scaler_state_dict"])
+        start_epoch = int(ckpt_state["epoch"])
+        resume_batch_idx = int(ckpt_state["next_batch_idx"])
+        global_step = int(ckpt_state["global_step"])
+        attempted_steps = int(ckpt_state.get("attempted_steps", global_step))
+        completed_optimizer_steps = int(ckpt_state.get("completed_optimizer_steps", global_step))
+        skipped_optimizer_steps = int(ckpt_state.get("skipped_optimizer_steps", 0))
+        step_logs = list(ckpt_state.get("step_logs", []))
+        saved_checkpoints = list(ckpt_state.get("saved_checkpoints", []))
+        random.setstate(ckpt_state["rng_state_python"])
+        torch.set_rng_state(ckpt_state["rng_state_torch"])
+        if torch.cuda.is_available() and ckpt_state.get("rng_state_cuda") is not None:
+            torch.cuda.set_rng_state_all(ckpt_state["rng_state_cuda"])
 
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats(device)
 
     log_path = out_dir / "training_log.jsonl"
     t0 = time.perf_counter()
-    global_step = 0
-    step_logs: list[dict[str, Any]] = []
-    checkpoint_fractions = sorted(
-        {float(f) for f in config.save_checkpoint_fractions if 0.0 < float(f) < 1.0}
-    )
-    checkpoint_steps = {max(1, int(round(f * total_steps))): f for f in checkpoint_fractions}
-    saved_checkpoints: list[dict[str, Any]] = []
+    checkpoint_steps = _resolve_checkpoint_step_targets(config, steps_per_epoch, total_steps)
 
-    with log_path.open("w", encoding="utf-8", newline="\n") as log_f:
-        for epoch in range(config.num_epochs):
+    log_mode = "a" if (resume_dir is not None and log_path.exists()) else "w"
+    with log_path.open(log_mode, encoding="utf-8", newline="\n") as log_f:
+        for epoch in range(start_epoch, config.num_epochs):
+            loader = _epoch_ordered_loader(
+                dataset=dataset,
+                epoch=epoch,
+                seed=config.seed,
+                micro_batch_size=config.micro_batch_size,
+                pad_token_id=int(tokenizer.pad_token_id),
+            )
+            num_batches = len(loader)
             optimizer.zero_grad(set_to_none=True)
             accum_ce = 0.0
             accum_kd = 0.0
@@ -293,6 +435,9 @@ def run_sft(
             micro_in_step = 0
 
             for batch_idx, batch in enumerate(loader):
+                if epoch == start_epoch and batch_idx < resume_batch_idx:
+                    continue
+
                 input_ids = batch["input_ids"].to(device)
                 attention_mask = batch["attention_mask"].to(device)
                 labels = batch["labels"].to(device)
@@ -320,10 +465,10 @@ def run_sft(
                     ce_val = float(loss.detach().item())
                     kd_val = 0.0
 
-                is_last_batch = batch_idx == (len(loader) - 1)
+                is_last_batch = batch_idx == (num_batches - 1)
                 micro_in_step += 1
-                denom = config.grad_accum_steps if not is_last_batch else micro_in_step
-                scaled_loss = loss / max(1, denom)
+                denom = compute_grad_accum_window_divisor(batch_idx, num_batches, config.grad_accum_steps)
+                scaled_loss = loss / denom
                 if use_fp16_amp:
                     scaler.scale(scaled_loss).backward()
                 else:
@@ -342,40 +487,76 @@ def run_sft(
                             [p for p in model.parameters() if p.requires_grad], config.max_grad_norm
                         ).item()
                     )
+                    attempted_steps += 1
+                    step_skipped = False
                     if use_fp16_amp:
+                        scale_before = scaler.get_scale()
                         scaler.step(optimizer)
                         scaler.update()
+                        step_skipped = scaler.get_scale() < scale_before
+                        if step_skipped:
+                            skipped_optimizer_steps += 1
                     else:
                         optimizer.step()
-                    scheduler.step()
+
+                    if not step_skipped:
+                        completed_optimizer_steps += 1
+                        scheduler.step()
                     optimizer.zero_grad(set_to_none=True)
                     global_step += 1
 
                     entry = {
                         "step": global_step,
-                        "epoch": epoch + (batch_idx + 1) / len(loader),
+                        "epoch": epoch + (batch_idx + 1) / num_batches,
                         "loss": accum_total / micro_in_step,
                         "ce_loss": accum_ce / micro_in_step,
                         "kd_loss": accum_kd / micro_in_step,
                         "grad_norm": grad_norm,
                         "lr": float(scheduler.get_last_lr()[0]),
                         "supervised_tokens_step": accum_tokens,
+                        "window_divisor": denom,
+                        "optimizer_step_skipped": step_skipped,
+                        "scaler_scale": float(scaler.get_scale()) if use_fp16_amp else 1.0,
                     }
                     step_logs.append(entry)
                     log_f.write(json.dumps(entry) + "\n")
-                    print(f"  [sft] step {global_step}/{total_steps} loss={entry['loss']:.4f}", flush=True)
+                    log_f.flush()
+                    print(
+                        f"  [sft] step {global_step}/{total_steps} loss={entry['loss']:.4f}"
+                        + (" (SKIPPED_INF_NAN)" if step_skipped else ""),
+                        flush=True,
+                    )
+
                     if global_step in checkpoint_steps:
                         ckpt_dir = out_dir / f"checkpoint_step_{global_step}"
-                        ckpt_dir.mkdir(parents=True, exist_ok=True)
-                        model.save_pretrained(ckpt_dir)
-                        saved_checkpoints.append(
-                            {
-                                "step": global_step,
-                                "fraction": checkpoint_steps[global_step],
-                                "path": str(ckpt_dir),
-                                "lora_delta_norm": compute_lora_delta_norm(model),
-                            }
+                        milestone = checkpoint_steps[global_step]
+                        next_ep = epoch + 1 if is_last_batch else epoch
+                        next_b = 0 if is_last_batch else (batch_idx + 1)
+                        ckpt_info = {
+                            "step": global_step,
+                            "fraction": global_step / total_steps,
+                            "milestone": milestone,
+                            "epoch": entry["epoch"],
+                            "path": str(ckpt_dir),
+                            "lora_delta_norm": compute_lora_delta_norm(model),
+                        }
+                        saved_checkpoints.append(ckpt_info)
+                        _save_training_checkpoint(
+                            ckpt_dir=ckpt_dir,
+                            model=model,
+                            optimizer=optimizer,
+                            scheduler=scheduler,
+                            scaler=scaler,
+                            epoch=next_ep,
+                            next_batch_idx=next_b,
+                            global_step=global_step,
+                            attempted_steps=attempted_steps,
+                            completed_optimizer_steps=completed_optimizer_steps,
+                            skipped_optimizer_steps=skipped_optimizer_steps,
+                            step_logs=step_logs,
+                            saved_checkpoints=saved_checkpoints,
                         )
+
                     accum_ce = accum_kd = accum_total = 0.0
                     accum_tokens = 0
                     micro_in_step = 0
@@ -388,7 +569,8 @@ def run_sft(
     base_checksum_after = _base_param_checksum(model)
     delta_norm_after = compute_lora_delta_norm(model)
     assert abs(base_checksum_before - base_checksum_after) < 1e-3, "Frozen base weights unexpectedly modified!"
-    assert delta_norm_after > delta_norm_before, "LoRA adapter parameters did not update!"
+    if completed_optimizer_steps > 0:
+        assert delta_norm_after > delta_norm_before, "LoRA adapter parameters did not update!"
 
     model.save_pretrained(adapter_dir)
     adapter_weights_file = adapter_dir / "adapter_model.safetensors"
@@ -399,7 +581,14 @@ def run_sft(
     reload_max_logit_diff: float | None = None
     if verify_reload:
         model.eval()
-        probe = next(iter(loader))
+        probe_loader = _epoch_ordered_loader(
+            dataset=dataset,
+            epoch=0,
+            seed=config.seed,
+            micro_batch_size=config.micro_batch_size,
+            pad_token_id=int(tokenizer.pad_token_id),
+        )
+        probe = next(iter(probe_loader))
         p_ids = probe["input_ids"][:1, :64].to(device)
         p_mask = probe["attention_mask"][:1, :64].to(device)
         with torch.no_grad():
@@ -433,6 +622,8 @@ def run_sft(
     meta = {
         "run_id": run_id,
         "git_sha": _git_sha(),
+        "source_tree_sha256": compute_source_tree_sha256(),
+        "resumed_from": str(resume_dir) if resume_dir else None,
         "config": asdict(config),
         "manifest_sha256": sha256_file(manifest_path),
         "sample_ids": [r["id"] for r in rows],
@@ -449,6 +640,9 @@ def run_sft(
         "lora_delta_norm_before": delta_norm_before,
         "lora_delta_norm_after": delta_norm_after,
         "steps": global_step,
+        "attempted_steps": attempted_steps,
+        "completed_optimizer_steps": completed_optimizer_steps,
+        "skipped_optimizer_steps": skipped_optimizer_steps,
         "final_loss": step_logs[-1]["loss"] if step_logs else None,
         "final_ce_loss": step_logs[-1]["ce_loss"] if step_logs else None,
         "final_kd_loss": step_logs[-1]["kd_loss"] if step_logs else None,

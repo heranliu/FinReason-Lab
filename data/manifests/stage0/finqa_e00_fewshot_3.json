@@ -10,8 +10,8 @@
     "target": "Reasoning:\nStep 0: divide(14001, 26302) = 0.532317\nConvert ratio to percentage: 0.532317 * 100% = 53.23% (reference: 53%)\n<answer>53%</answer>"
   },
   {
-    "id": "ABMD/2012/page_75.pdf-1",
-    "prompt": "Use the provided financial evidence to answer the question. Provide the final answer inside <answer>...</answer>.\n\nEvidence:\nSupporting Table Rows:\n- [table_2] the granted of number of shares ( in thousands ) is 607 ; the granted of weighted average grant date fair value ( per share ) is 18.13 ;\n\nSupporting Text:\n- [text_15] during the year ended march 31 , 2012 , the company has recorded $ 3.3 million in stock-based compensation expense for equity awards in which the prescribed performance milestones have been achieved or are probable of being achieved .\n\nQuestion: during the 2012 year , did the equity awards in which the prescribed performance milestones were achieved exceed the equity award compensation expense for equity granted during the year?",
-    "target": "Reasoning:\nStep 0: multiply(607, 18.13) = 11004.9\nStep 1: multiply(#0, const_1000) = 1.10049e+07\nStep 2: multiply(3.3, const_1000000) = 3.3e+06\nStep 3: greater(#1, #2) = yes\n<answer>yes</answer>"
+    "id": "AMT/2012/page_121.pdf-1",
+    "prompt": "Use the provided financial evidence to answer the question. Provide the final answer inside <answer>...</answer>.\n\nEvidence:\nSupporting Text:\n- [text_0] american tower corporation and subsidiaries notes to consolidated financial statements ( 3 ) consists of customer-related intangibles of approximately $ 75.0 million and network location intangibles of approximately $ 72.7 million .\n- [text_1] the customer-related intangibles and network location intangibles are being amortized on a straight-line basis over periods of up to 20 years .\n\nQuestion: for acquired customer-related and network location intangibles , what is the expected annual amortization expenses , in millions?",
+    "target": "Reasoning:\nStep 0: add(75.0, 72.7) = 147.7\nStep 1: divide(#0, 20) = 7.385\n<answer>7.4</answer>"
   }
 ]

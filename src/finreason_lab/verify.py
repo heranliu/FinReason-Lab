@@ -1,4 +1,4 @@
-"""Restricted FinQA program executor, <answer> parser, comparator, and D2 trace builder."""
+"""Restricted FinQA program executor, unit-aware numeric normalizer, dual strict/semantic scorer, and D2 trace builder."""
 
 from __future__ import annotations
 
@@ -38,12 +38,37 @@ OP_DISPLAY = {
     "greater": ">",
 }
 
+MAGNITUDE_WORDS: dict[str, tuple[str, float]] = {
+    "thousand": ("thousand", 1e3),
+    "thousands": ("thousand", 1e3),
+    "million": ("million", 1e6),
+    "millions": ("million", 1e6),
+    "mn": ("million", 1e6),
+    "billion": ("billion", 1e9),
+    "billions": ("billion", 1e9),
+    "bn": ("billion", 1e9),
+    "trillion": ("trillion", 1e12),
+    "trillions": ("trillion", 1e12),
+}
+
 _ANSWER_TAG_RE = re.compile(r"<answer>\s*(.*?)\s*</answer>", re.IGNORECASE | re.DOTALL)
 _OP_CALL_RE = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_]*)\((.*)\)$")
 _REFUSAL_RE = re.compile(
     r"\b(cannot answer|unable to answer|insufficient information|not enough information|cannot determine)\b",
     re.IGNORECASE,
 )
+_EXPLICIT_FINAL_RE = re.compile(
+    r"(?:^|\n|\.\s+|;\s*)(?:final answer(?:\s+is)?|the final answer is|the answer is|therefore,?\s+the (?:final )?answer is|####)\s*[:\-]?\s*(.+)$",
+    re.IGNORECASE,
+)
+_CONCLUDING_DECL_RE = re.compile(
+    r"\b(?:is|was|were|are|equals|equal to|totals|totaled|reached|remained)\s+(?:approximately|about|roughly|around)?\s*([^.?!;\n]+?)\s*[.?!]?\s*$",
+    re.IGNORECASE,
+)
+_CURRENCY_SYMBOLS_RE = re.compile(r"(?:US\$|\$|€|£|¥|\bUSD\b|\bEUR\b|\bGBP\b)", re.IGNORECASE)
+_INLINE_NUM_RE = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?")
+_GSM8K_GOLD_RE = re.compile(r"####\s*([^\n]+)")
+_MC_LETTER_RE = re.compile(r"^\s*\(?([A-Ha-h])\)?[\.\):]?\s*$")
 
 
 @dataclass(frozen=True)
@@ -57,20 +82,59 @@ class ExecutionResult:
 
 
 @dataclass(frozen=True)
-class ParseResult:
-    """Structured parse result for model output <answer>...</answer>."""
+class Quantity:
+    """Structured normalized quantity with explicit unit kind and magnitude."""
 
-    status: str  # "ok", "parse_failure", "invalid_unit", "refusal"
+    raw: str
+    value: float
+    unit_kind: str  # "scalar", "percent", "pp", "bps", "currency"
+    currency: str | None = None
+    scale_word: str | None = None
+    scale_multiplier: float = 1.0
+    decimal_places: int = 0
+
+    @property
+    def is_percent(self) -> bool:
+        return self.unit_kind in {"percent", "pp"}
+
+    @property
+    def percent_points(self) -> float | None:
+        if self.unit_kind in {"percent", "pp"}:
+            return self.value
+        if self.unit_kind == "bps":
+            return self.value / 100.0
+        return None
+
+    @property
+    def ratio_value(self) -> float | None:
+        if self.unit_kind in {"percent", "pp"}:
+            return self.value / 100.0
+        if self.unit_kind == "bps":
+            return self.value / 10000.0
+        return None
+
+    @property
+    def scaled_value(self) -> float:
+        return self.value * self.scale_multiplier
+
+
+@dataclass(frozen=True)
+class ParseResult:
+    """Structured parse result for model final answer extraction."""
+
+    status: str  # "ok", "parse_failure", "invalid_unit", "refusal", "ambiguous"
     raw_answer: str | None
     value: float | None = None
     is_percent: bool = False
     is_bool: bool | None = None
+    quantity: Quantity | None = None
+    source: str | None = None
     error: str | None = None
 
 
 @dataclass(frozen=True)
 class EvalVerdict:
-    """Comparison verdict between predicted text and gold FinQA answer."""
+    """Dual-protocol verdict preserving strict <answer> accuracy alongside semantic accuracy."""
 
     correct: bool
     parse_status: str
@@ -78,51 +142,139 @@ class EvalVerdict:
     pred_value: float | str | None
     gold_value: float | str | None
     reason: str
+    strict_correct: bool = False
+    semantic_correct: bool = False
+    format_compliant: bool = False
+    strict_status: str = "parse_failure"
+    semantic_status: str = "parse_failure"
+    semantic_source: str | None = None
+    semantic_pred_raw: str | None = None
+    semantic_pred_value: float | str | None = None
+    semantic_reason: str = "parse_failure"
 
 
-def parse_number_string(raw: str) -> tuple[float | None, bool, str | None]:
-    """Parse numeric string with optional $, %, commas, or accounting parentheses.
+def _strip_latex_wrappers(text: str) -> str:
+    s = text.replace("\u2212", "-").replace("\\$", "$").replace("\\%", "%")
+    s = s.replace("\\,", "").replace("\\ ", " ")
+    # Unwrap \text{...}, \mathrm{...}, etc.
+    for _ in range(3):
+        s_next = re.sub(r"\\(?:text|mathrm|mathbf|mathit)\{([^{}]*)\}", r" \1 ", s)
+        if s_next == s:
+            break
+        s = s_next
+    # Strip enclosing $ ... $ math mode delimiters when balanced at both ends
+    s = s.strip()
+    if len(s) >= 2 and s.startswith("$") and s.endswith("$") and s.count("$") == 2:
+        inner = s[1:-1].strip()
+        if re.match(r"^[+-]?(?:\d|\(|\\)", inner) or "$" in inner:
+            s = inner
+    return re.sub(r"\s+", " ", s).strip()
 
-    Returns (numeric_value, is_percent, error_msg).
-    Does NOT silently scale percentages by 0.01 unless explicitly requested by caller;
-    instead returns the written scalar and is_percent flag so units remain explicit.
-    """
+
+def parse_quantity(raw: str | Any) -> tuple[Quantity | None, str | None]:
+    """Parse scalar, percentage, pp, bps, currency, or magnitude-word quantity cleanly."""
     if raw is None:
-        return None, False, "none_input"
-    s = str(raw).strip()
+        return None, "none_input"
+    s = _strip_latex_wrappers(str(raw))
     if not s:
-        return None, False, "empty_input"
+        return None, "empty_input"
 
-    lower = s.lower()
-    if lower in {"yes", "true"}:
-        return None, False, "bool_yes"
-    if lower in {"no", "false"}:
-        return None, False, "bool_no"
+    low = s.lower()
+    if low in {"yes", "true"}:
+        return None, "bool_yes"
+    if low in {"no", "false"}:
+        return None, "bool_no"
 
-    is_percent = "%" in s or "percent" in lower
-    neg_paren = s.startswith("(") and s.endswith(")")
-    if neg_paren:
+    neg_paren = False
+    if s.startswith("(") and s.endswith(")") and s.count("(") == 1 and s.count(")") == 1:
+        neg_paren = True
         s = s[1:-1].strip()
 
-    # Strip currency symbols, commas, percent sign, trailing words like million/billion if disallowed
-    cleaned = s.replace(",", "").replace("$", "").replace("€", "").replace("£", "").replace("%", "").strip()
-    # Reject strings containing stray alphabetic words (e.g. "25 apples")
-    if re.search(r"[a-zA-Z]", cleaned):
-        # Allow scientific notation like 1.5e-3
-        if not re.fullmatch(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?", cleaned):
-            return None, is_percent, f"invalid_unit_or_text:{raw}"
+    # Handle leading '-' outside parentheses like "-($47.9 million)" or "$(47.9)"
+    if s.startswith("$(") and s.endswith(")"):
+        neg_paren = True
+        s = "$" + s[2:-1].strip()
+
+    currency: str | None = None
+    cm = _CURRENCY_SYMBOLS_RE.search(s)
+    if cm:
+        currency = cm.group(0).upper() if cm.group(0).isalpha() else cm.group(0)
+        s = _CURRENCY_SYMBOLS_RE.sub(" ", s).strip()
+
+    # Strip again if parens surrounded number after currency removal: "$ (47.9 million)"
+    if s.startswith("(") and s.endswith(")") and s.count("(") == 1 and s.count(")") == 1:
+        neg_paren = True
+        s = s[1:-1].strip()
+
+    s = re.sub(r"\s+", " ", s).strip()
+    low_clean = s.lower()
+
+    unit_kind = "currency" if currency is not None else "scalar"
+    scale_word: str | None = None
+    scale_mult = 1.0
+
+    # Percent / percentage points / basis points normalization
+    pct_patterns = [
+        (r"(?:\bpercentage points?\b|\bpct points?\b|\bpp\b)\.?$", "pp"),
+        (r"(?:\bbasis points?\b|\bbps\b)\.?$", "bps"),
+        (r"(?:%|\bpercent\b|\bpercentage\b|\bpct\b)\.?$", "percent"),
+    ]
+    for pat, kind in pct_patterns:
+        if re.search(pat, low_clean):
+            unit_kind = kind
+            s = re.sub(pat, "", s, flags=re.IGNORECASE).strip()
+            break
+
+    # Magnitude word normalization (million, billion, thousand, trillion)
+    if unit_kind in {"scalar", "currency"}:
+        m_mag = re.search(r"\b(thousands?|millions?|mn|billions?|bn|trillions?)\b\.?$", s, flags=re.IGNORECASE)
+        if m_mag:
+            key = m_mag.group(1).lower()
+            scale_word, scale_mult = MAGNITUDE_WORDS[key]
+            s = s[: m_mag.start()].strip()
+
+    # Disallow compound values or trailing stray units like "25 apples" or "3.01% and 15.81%"
+    cleaned = s.replace(",", "").replace(" ", "")
+    if cleaned.startswith("~") or cleaned.startswith("≈"):
+        cleaned = cleaned[1:]
+    if not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", cleaned):
+        return None, f"invalid_unit_or_text:{raw}"
 
     try:
         val = float(cleaned)
     except ValueError:
-        return None, is_percent, f"float_parse_failed:{raw}"
+        return None, f"float_parse_failed:{raw}"
 
     if not math.isfinite(val):
-        return None, is_percent, f"non_finite:{raw}"
+        return None, f"non_finite:{raw}"
 
     if neg_paren:
         val = -abs(val)
-    return val, is_percent, None
+
+    dec_places = 0
+    if "." in cleaned and "e" not in cleaned.lower():
+        dec_places = len(cleaned.split(".", 1)[1])
+
+    return (
+        Quantity(
+            raw=str(raw).strip(),
+            value=val,
+            unit_kind=unit_kind,
+            currency=currency,
+            scale_word=scale_word,
+            scale_multiplier=scale_mult,
+            decimal_places=dec_places,
+        ),
+        None,
+    )
+
+
+def parse_number_string(raw: str) -> tuple[float | None, bool, str | None]:
+    """Parse numeric string with optional currency, %, pp/bps, commas, magnitude words, or parens."""
+    qty, err = parse_quantity(raw)
+    if err is not None or qty is None:
+        return None, ("%" in str(raw or "") or "percent" in str(raw or "").lower()), err
+    return qty.value, qty.is_percent, None
 
 
 def _resolve_arg(token: str, step_outputs: list[float | str], table: list[list[str]] | None) -> float:
@@ -138,38 +290,36 @@ def _resolve_arg(token: str, step_outputs: list[float | str], table: list[list[s
     if tok in CONST_MAP:
         return CONST_MAP[tok]
 
-    # FinQA program literals: percentages in programs like `25%` evaluate as 0.25 in official FinQA
-    val, is_pct, err = parse_number_string(tok)
-    if err is not None or val is None:
+    qty, err = parse_quantity(tok)
+    if err is not None or qty is None:
         raise ValueError(f"invalid_program_arg:{tok}:{err}")
-    return val / 100.0 if is_pct else val
+    if qty.ratio_value is not None:
+        return qty.ratio_value
+    return qty.value
 
 
 def _table_column_values(col_header: str, table: list[list[str]]) -> list[float]:
     if not table:
         raise ValueError("empty_table")
     target = col_header.strip().lower()
-    # In FinQA, table[0] is usually header, or row labels are in col 0 and table_* aggregates a row
-    # Official FinQA `table_sum(row_name, none)` aggregates numeric cells in the row matching row_name!
     for row in table:
         if row and row[0].strip().lower() == target:
             vals: list[float] = []
             for cell in row[1:]:
-                v, is_pct, err = parse_number_string(cell)
-                if err is None and v is not None:
-                    vals.append(v / 100.0 if is_pct else v)
+                qty, err = parse_quantity(cell)
+                if err is None and qty is not None:
+                    vals.append(qty.ratio_value if qty.ratio_value is not None else qty.value)
             if vals:
                 return vals
-    # Fallback: check column match
     headers = [h.strip().lower() for h in table[0]]
     if target in headers:
         cidx = headers.index(target)
         vals = []
         for row in table[1:]:
             if cidx < len(row):
-                v, is_pct, err = parse_number_string(row[cidx])
-                if err is None and v is not None:
-                    vals.append(v / 100.0 if is_pct else v)
+                qty, err = parse_quantity(row[cidx])
+                if err is None and qty is not None:
+                    vals.append(qty.ratio_value if qty.ratio_value is not None else qty.value)
         if vals:
             return vals
     raise ValueError(f"table_target_not_found:{col_header}")
@@ -253,7 +403,7 @@ def execute_program(program_str: str, table: list[list[str]] | None = None) -> E
                         return ExecutionResult(ok=False, value=None, steps=trace_steps, error="zero_division")
                     res = a / b
                 elif op == "exp":
-                    res = a ** b
+                    res = a**b
                 else:
                     res = "yes" if a > b else "no"
             else:
@@ -267,47 +417,100 @@ def execute_program(program_str: str, table: list[list[str]] | None = None) -> E
     return ExecutionResult(ok=True, value=outputs[-1], steps=trace_steps, error=None)
 
 
+def _close_numbers(a: float, b: float, rel_tol: float = 1e-2, abs_tol: float = 1e-4) -> bool:
+    """Strict relative-tolerance numeric match avoiding max(1.0, ...) inflation near zero."""
+    if abs(b) <= 1e-9:
+        return abs(a - b) <= abs_tol
+    return abs(a - b) <= max(abs_tol, rel_tol * abs(b))
+
+
+def quantities_equivalent(pred: Quantity, gold: Quantity, tol: float = 1e-2) -> bool:
+    """Unit-consistent numeric comparison rejecting 100x ambiguity and small-value inflation."""
+    pred_pp = pred.percent_points
+    gold_pp = gold.percent_points
+
+    # Case 1: Both are percentage / pp / bps -> compare directly in percentage points (never shift by 100x)
+    if pred_pp is not None and gold_pp is not None:
+        return _close_numbers(pred_pp, gold_pp, rel_tol=tol, abs_tol=1e-4)
+
+    # Case 2: Gold is percent/pp/bps, pred has NO percent/pp/bps -> only accept exact ratio (e.g. 0.25 == 25%)
+    if gold_pp is not None and pred_pp is None:
+        if pred.scale_word is not None:
+            return False
+        gold_ratio = gold.ratio_value
+        assert gold_ratio is not None
+        return _close_numbers(pred.value, gold_ratio, rel_tol=tol, abs_tol=1e-5)
+
+    # Case 3: Pred is percent/pp/bps, gold has NO percent/pp/bps -> compare pred's ratio against dimensionless gold
+    if pred_pp is not None and gold_pp is None:
+        if gold.scale_word is not None or gold.currency is not None:
+            return False
+        pred_ratio = pred.ratio_value
+        assert pred_ratio is not None
+        return _close_numbers(pred_ratio, gold.value, rel_tol=tol, abs_tol=1e-5)
+
+    # Case 4: Scalar / Currency comparisons with explicit magnitude handling
+    if pred.scale_word is not None and gold.scale_word is not None:
+        return _close_numbers(pred.scaled_value, gold.scaled_value, rel_tol=tol, abs_tol=1e-4)
+
+    if pred.scale_word is not None or gold.scale_word is not None:
+        # Match either absolute magnitude ($47.9 million vs $47,900,000) or table-scale ($47.9 million vs 47.9)
+        return _close_numbers(pred.scaled_value, gold.scaled_value, rel_tol=tol, abs_tol=1e-4) or _close_numbers(
+            pred.value, gold.value, rel_tol=tol, abs_tol=1e-4
+        )
+
+    return _close_numbers(pred.value, gold.value, rel_tol=tol, abs_tol=1e-4)
+
+
 def _scalar_equiv(pred_val: float, pred_pct: bool, gold_val: float, gold_pct: bool, tol: float = 1e-2) -> bool:
-    """Compare predicted and gold scalars respecting percentage vs ratio conventions."""
-    candidates_pred = [pred_val]
-    if pred_pct:
-        candidates_pred.append(pred_val / 100.0)
-    else:
-        # Sometimes gold is written as ratio 0.25 while model outputs 25% or vice versa
-        candidates_pred.append(pred_val * 100.0 if gold_pct else pred_val)
-
-    candidates_gold = [gold_val]
-    if gold_pct:
-        candidates_gold.append(gold_val / 100.0)
-
-    # Exact direct match or FinQA-consistent percentage match
-    for pv in [pred_val / 100.0 if pred_pct else pred_val, pred_val]:
-        for gv in candidates_gold:
-            scale = max(1.0, abs(gv))
-            if abs(pv - gv) <= tol * scale or round(pv, 4) == round(gv, 4):
-                return True
-            if gold_pct and not pred_pct and abs(pv * 100.0 - gold_val) <= tol * max(1.0, abs(gold_val)):
-                # Only allow ratio->percent if pv was a fractional ratio matching gold_val/100
-                if abs(pv - gold_val / 100.0) <= tol * max(1.0, abs(gold_val / 100.0)):
-                    return True
-    return False
+    """Legacy wrapper delegating to strict unit-consistent `quantities_equivalent`."""
+    p = Quantity(raw=str(pred_val), value=pred_val, unit_kind="percent" if pred_pct else "scalar")
+    g = Quantity(raw=str(gold_val), value=gold_val, unit_kind="percent" if gold_pct else "scalar")
+    return quantities_equivalent(p, g, tol=tol)
 
 
-def _canonical_gold(gold_answer: Any, gold_exe_ans: Any) -> tuple[float | str | None, bool]:
-    """Extract canonical numeric/boolean representation of FinQA gold answer."""
+def _canonical_gold_quantities(gold_answer: Any, gold_exe_ans: Any) -> tuple[str | Quantity | None, Quantity | None]:
+    """Return canonical primary gold representation plus optional exact unrounded exe_ans aligned in unit."""
     ans_str = "" if gold_answer is None else str(gold_answer).strip()
-    if ans_str.lower() in {"yes", "no"}:
-        return ans_str.lower(), False
-    if isinstance(gold_exe_ans, str) and gold_exe_ans.strip().lower() in {"yes", "no"}:
-        return gold_exe_ans.strip().lower(), False
+    low = ans_str.lower()
+    if low in {"yes", "no", "true", "false"}:
+        return ("yes" if low in {"yes", "true"} else "no"), None
 
-    val, is_pct, err = parse_number_string(ans_str)
-    if err is None and val is not None:
-        return val, is_pct
+    primary_qty, err = parse_quantity(ans_str) if ans_str else (None, "empty")
+    if err in {"bool_yes", "bool_no"}:
+        return ("yes" if err == "bool_yes" else "no"), None
 
+    exe_qty: Quantity | None = None
     if isinstance(gold_exe_ans, (int, float)) and not isinstance(gold_exe_ans, bool):
-        return float(gold_exe_ans), False
-    return None, False
+        g_exe = float(gold_exe_ans)
+        if primary_qty is not None and primary_qty.percent_points is not None:
+            # Align exe_ans with gold_answer's percentage semantics (ratio vs already-scaled percent)
+            gold_pp = primary_qty.percent_points
+            ratio_cand_pp = g_exe * 100.0
+            if abs(g_exe - gold_pp) <= abs(ratio_cand_pp - gold_pp) and (
+                abs(gold_pp) >= 5.0 or abs(g_exe - gold_pp) < 0.25
+            ):
+                exe_qty = Quantity(raw=str(gold_exe_ans), value=g_exe, unit_kind=primary_qty.unit_kind)
+            else:
+                exe_qty = Quantity(raw=str(gold_exe_ans), value=ratio_cand_pp, unit_kind=primary_qty.unit_kind)
+        elif primary_qty is not None:
+            exe_qty = Quantity(
+                raw=str(gold_exe_ans),
+                value=g_exe,
+                unit_kind=primary_qty.unit_kind,
+                currency=primary_qty.currency,
+                scale_word=primary_qty.scale_word,
+                scale_multiplier=primary_qty.scale_multiplier,
+            )
+        else:
+            exe_qty = Quantity(raw=str(gold_exe_ans), value=g_exe, unit_kind="scalar")
+
+    if primary_qty is None and isinstance(gold_exe_ans, str):
+        g_low = gold_exe_ans.strip().lower()
+        if g_low in {"yes", "no"}:
+            return g_low, None
+
+    return (primary_qty if primary_qty is not None else exe_qty), exe_qty
 
 
 def format_gold_answer_tag(gold_answer: Any, gold_exe_ans: Any) -> str:
@@ -318,37 +521,228 @@ def format_gold_answer_tag(gold_answer: Any, gold_exe_ans: Any) -> str:
     return f"<answer>{gold_exe_ans}</answer>"
 
 
+def _extract_boxed_spans(text: str) -> list[str]:
+    """Extract balanced LaTeX `\\boxed{...}` or `boxed{...}` expressions."""
+    spans: list[str] = []
+    idx = 0
+    n = len(text)
+    while idx < n:
+        m = re.search(r"\\?boxed\s*\{", text[idx:])
+        if not m:
+            break
+        open_idx = idx + m.end() - 1
+        depth = 0
+        pos = open_idx
+        while pos < n:
+            ch = text[pos]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    spans.append(text[open_idx + 1 : pos].strip())
+                    idx = pos + 1
+                    break
+            pos += 1
+        else:
+            break
+    return spans
+
+
+def _parse_candidate_fragment(raw_ans: str, source: str) -> ParseResult:
+    cleaned = raw_ans.strip()
+    if not cleaned:
+        return ParseResult(status="parse_failure", raw_answer=cleaned, source=source, error="empty_answer_fragment")
+
+    low = cleaned.lower()
+    if low in {"yes", "true"}:
+        return ParseResult(status="ok", raw_answer=cleaned, is_bool=True, source=source)
+    if low in {"no", "false"}:
+        return ParseResult(status="ok", raw_answer=cleaned, is_bool=False, source=source)
+
+    qty, err = parse_quantity(cleaned)
+    if err is not None or qty is None:
+        if _REFUSAL_RE.search(cleaned):
+            return ParseResult(status="refusal", raw_answer=cleaned, source=source, error=err)
+        # Flag explicit multi-number disjunction/conjunction as ambiguous rather than invalid_unit
+        if len(_INLINE_NUM_RE.findall(cleaned)) >= 2 and re.search(r"\b(and|or|to|between)\b|[,/;]", low):
+            return ParseResult(status="ambiguous", raw_answer=cleaned, source=source, error=f"ambiguous_multi_value:{cleaned}")
+        return ParseResult(
+            status="invalid_unit",
+            raw_answer=cleaned,
+            is_percent=("percent" in low or "%" in cleaned),
+            source=source,
+            error=err,
+        )
+    return ParseResult(
+        status="ok",
+        raw_answer=cleaned,
+        value=qty.value,
+        is_percent=qty.is_percent,
+        quantity=qty,
+        source=source,
+    )
+
+
+def _parsed_candidates_agree(a: ParseResult, b: ParseResult) -> bool:
+    if a.status != "ok" or b.status != "ok":
+        return False
+    if a.is_bool is not None or b.is_bool is not None:
+        return a.is_bool == b.is_bool
+    if a.quantity is not None and b.quantity is not None:
+        return quantities_equivalent(a.quantity, b.quantity, tol=1e-4)
+    return False
+
+
+def _pick_non_ambiguous(candidates: list[ParseResult], source: str) -> ParseResult:
+    ok_cands = [c for c in candidates if c.status == "ok"]
+    if not ok_cands:
+        # Preserve ambiguity or error status from the last candidate
+        return candidates[-1]
+    if len(ok_cands) == 1:
+        return ok_cands[0]
+    first = ok_cands[0]
+    if all(_parsed_candidates_agree(first, c) for c in ok_cands[1:]):
+        return ok_cands[-1]
+    return ParseResult(
+        status="ambiguous",
+        raw_answer=" | ".join(str(c.raw_answer) for c in ok_cands),
+        source=source,
+        error=f"multiple_disagreeing_candidates:{len(ok_cands)}",
+    )
+
+
 def extract_answer(text: str) -> ParseResult:
     """Strictly parse `<answer>...</answer>` without guessing arbitrary intermediate numbers."""
     if text is None or not str(text).strip():
-        return ParseResult(status="parse_failure", raw_answer=None, error="empty_output")
+        return ParseResult(status="parse_failure", raw_answer=None, source="answer_tag", error="empty_output")
 
-    # Strip any empty or populated <think>...</think> prefix cleanly before looking for <answer>
-    cleaned_text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-
+    cleaned_text = re.sub(r"<think>.*?</think>", "", str(text), flags=re.DOTALL).strip()
     matches = _ANSWER_TAG_RE.findall(cleaned_text)
     if not matches:
         if _REFUSAL_RE.search(cleaned_text):
-            return ParseResult(status="refusal", raw_answer=None, error="refusal_without_answer_tag")
-        return ParseResult(status="parse_failure", raw_answer=None, error="missing_answer_tag")
+            return ParseResult(status="refusal", raw_answer=None, source="answer_tag", error="refusal_without_answer_tag")
+        return ParseResult(status="parse_failure", raw_answer=None, source="answer_tag", error="missing_answer_tag")
 
-    raw_ans = matches[-1].strip()
-    if not raw_ans:
-        return ParseResult(status="parse_failure", raw_answer=raw_ans, error="empty_answer_tag")
+    if len(matches) == 1:
+        return _parse_candidate_fragment(matches[0], source="answer_tag")
+    parsed_all = [_parse_candidate_fragment(m, source="answer_tag") for m in matches]
+    if any(p.status == "ambiguous" for p in parsed_all):
+        return next(p for p in parsed_all if p.status == "ambiguous")
+    if all(p.status == "ok" for p in parsed_all):
+        return _pick_non_ambiguous(parsed_all, source="answer_tag")
+    return parsed_all[-1]
 
-    low = raw_ans.lower()
-    if low in {"yes", "true"}:
-        return ParseResult(status="ok", raw_answer=raw_ans, is_bool=True)
-    if low in {"no", "false"}:
-        return ParseResult(status="ok", raw_answer=raw_ans, is_bool=False)
 
-    val, is_pct, err = parse_number_string(raw_ans)
-    if err is not None or val is None:
-        if _REFUSAL_RE.search(raw_ans):
-            return ParseResult(status="refusal", raw_answer=raw_ans, error=err)
-        return ParseResult(status="invalid_unit", raw_answer=raw_ans, is_percent=is_pct, error=err)
+def extract_strict_answer(text: str) -> ParseResult:
+    """Alias for strict `<answer>...</answer>` extraction."""
+    return extract_answer(text)
 
-    return ParseResult(status="ok", raw_answer=raw_ans, value=val, is_percent=is_pct)
+
+def extract_semantic_answer(text: str) -> ParseResult:
+    """Extract trusted explicit final answer (`<answer>`, `\\boxed{}`, `Final Answer:`, or concluding declaration).
+
+    Never grabs arbitrary last numbers from equations, steps, or truncated derivations.
+    Flags multiple disagreeing final values as `ambiguous`.
+    """
+    strict = extract_answer(text)
+    if strict.status == "ok":
+        return strict
+    if strict.status in {"invalid_unit", "ambiguous", "refusal"} and strict.raw_answer is not None:
+        return strict
+    if text is None or not str(text).strip():
+        return strict
+
+    cleaned = re.sub(r"<think>.*?</think>", "", str(text), flags=re.DOTALL).strip()
+    if _REFUSAL_RE.search(cleaned):
+        return ParseResult(status="refusal", raw_answer=None, source="semantic", error="refusal_text")
+
+    # 1. Trusted LaTeX \boxed{...} or boxed{...}
+    boxed = _extract_boxed_spans(cleaned)
+    if boxed:
+        parsed_box = [_parse_candidate_fragment(b, source="boxed") for b in boxed]
+        res = _pick_non_ambiguous(parsed_box, source="boxed")
+        if res.status in {"ok", "ambiguous"}:
+            return res
+
+    # 2. Explicit final-answer markers near end (e.g. "Final Answer: 24", "The answer is $47.9 million.", "#### 24")
+    m_exp = _EXPLICIT_FINAL_RE.search(cleaned)
+    if m_exp:
+        frag = m_exp.group(1).strip().splitlines()[0].rstrip(".").strip()
+        # Allow benign GSM8K/unit word if strictly single number followed by single noun? No, keep strict parse first,
+        # and only trim common boxed wrapper or LaTeX markers inside the fragment.
+        parsed_exp = _parse_candidate_fragment(frag, source="final_answer_phrase")
+        if parsed_exp.status in {"ok", "ambiguous"}:
+            return parsed_exp
+
+    # 3. Single concluding declarative sentence with explicit conclusion verb & single quantity, NO derivation operators
+    lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
+    if lines:
+        last_line = lines[-1]
+        # Must end cleanly as a sentence (not a truncated mid-word cut without terminal punctuation when long)
+        if not any(op in last_line for op in ("=", "\\times", "\\div", "\\frac", "Step ")):
+            # Split into sentences cleanly without breaking decimals like 11.2
+            sentences = [s.strip() for s in re.split(r"(?<![0-9])\.\s+", last_line) if s.strip()]
+            last_sent = sentences[-1] if sentences else last_line
+            m_decl = _CONCLUDING_DECL_RE.search(last_sent)
+            if m_decl:
+                tail_frag = m_decl.group(1).strip().rstrip(".").strip()
+                if len(tail_frag) <= 64:
+                    parsed_decl = _parse_candidate_fragment(tail_frag, source="concluding_sentence")
+                    if parsed_decl.status in {"ok", "ambiguous"}:
+                        return parsed_decl
+
+    return strict
+
+
+def _eval_verdict_from_parsed(
+    strict: ParseResult,
+    semantic: ParseResult,
+    gold_primary: str | Quantity | None,
+    gold_exe: Quantity | None,
+    tol: float,
+) -> EvalVerdict:
+    def _matches(p: ParseResult) -> tuple[bool, Any, str]:
+        if p.status != "ok":
+            return False, None, p.error or p.status
+        if p.is_bool is not None:
+            pred_bool = "yes" if p.is_bool else "no"
+            ok = isinstance(gold_primary, str) and pred_bool == gold_primary
+            return ok, pred_bool, "match" if ok else "bool_mismatch"
+        assert p.quantity is not None
+        if isinstance(gold_primary, str):
+            return False, p.quantity.value, "type_mismatch_num_vs_bool"
+        if gold_primary is None and gold_exe is None:
+            return False, p.quantity.value, "invalid_gold_answer"
+        ok = False
+        if gold_primary is not None:
+            ok = quantities_equivalent(p.quantity, gold_primary, tol=tol)
+        if not ok and gold_exe is not None:
+            ok = quantities_equivalent(p.quantity, gold_exe, tol=tol)
+        return ok, p.quantity.value, "match" if ok else "value_mismatch"
+
+    s_ok, s_val, s_reason = _matches(strict)
+    sem_ok, sem_val, sem_reason = _matches(semantic)
+    gold_repr: float | str | None = (
+        gold_primary if isinstance(gold_primary, str) else (gold_primary.value if gold_primary is not None else (gold_exe.value if gold_exe is not None else None))
+    )
+    return EvalVerdict(
+        correct=s_ok,
+        parse_status=strict.status,
+        pred_raw=strict.raw_answer,
+        pred_value=s_val,
+        gold_value=gold_repr,
+        reason=s_reason,
+        strict_correct=s_ok,
+        semantic_correct=sem_ok,
+        format_compliant=(strict.status == "ok"),
+        strict_status=strict.status,
+        semantic_status=semantic.status,
+        semantic_source=semantic.source,
+        semantic_pred_raw=semantic.raw_answer,
+        semantic_pred_value=sem_val,
+        semantic_reason=sem_reason,
+    )
 
 
 def compare_answers(
@@ -357,65 +751,109 @@ def compare_answers(
     gold_exe_ans: Any = None,
     tol: float = 1e-2,
 ) -> EvalVerdict:
-    """Compare model generation strictly via <answer>...</answer> against FinQA gold."""
-    parsed = extract_answer(pred_text)
-    gold_canon, gold_is_pct = _canonical_gold(gold_answer, gold_exe_ans)
+    """Compare model generation under both strict `<answer>` and semantic protocols against FinQA gold."""
+    strict = extract_strict_answer(pred_text)
+    semantic = extract_semantic_answer(pred_text)
+    gold_primary, gold_exe = _canonical_gold_quantities(gold_answer, gold_exe_ans)
+    return _eval_verdict_from_parsed(strict, semantic, gold_primary, gold_exe, tol=tol)
 
-    if parsed.status != "ok":
-        return EvalVerdict(
-            correct=False,
-            parse_status=parsed.status,
-            pred_raw=parsed.raw_answer,
-            pred_value=None,
-            gold_value=gold_canon,
-            reason=parsed.error or parsed.status,
-        )
 
-    if parsed.is_bool is not None:
-        pred_bool = "yes" if parsed.is_bool else "no"
-        ok = isinstance(gold_canon, str) and pred_bool == gold_canon
-        return EvalVerdict(
-            correct=ok,
-            parse_status="ok",
-            pred_raw=parsed.raw_answer,
-            pred_value=pred_bool,
-            gold_value=gold_canon,
-            reason="match" if ok else "bool_mismatch",
-        )
+def _program_decimal_rounding_close(exe_pp: float, gold_pp: float, dec_places: int, tol: float = 1e-2) -> bool:
+    """Check whether `exe_pp` agrees with human-rounded `gold_pp` within relative tol or rounding ULP."""
+    if _close_numbers(exe_pp, gold_pp, rel_tol=tol, abs_tol=1e-4):
+        return True
+    if abs(gold_pp) < 1e-9:
+        return abs(exe_pp) <= 1e-4
+    # Allow half-ULP rounding at FinQA gold precision (e.g. 27.867% -> 28%, 46.6749% -> 46.67%, -1.506% -> -2%)
+    # while rejecting relative errors >= 50.5% (e.g. 0.1% vs 1%) and rejecting anything vs 0%.
+    half_ulp = 0.505 * (10.0 ** (-dec_places))
+    return abs(exe_pp - gold_pp) <= half_ulp and abs(exe_pp - gold_pp) <= 0.505 * abs(gold_pp)
 
-    assert parsed.value is not None
-    if isinstance(gold_canon, str):
-        return EvalVerdict(
-            correct=False,
-            parse_status="ok",
-            pred_raw=parsed.raw_answer,
-            pred_value=parsed.value,
-            gold_value=gold_canon,
-            reason="type_mismatch_num_vs_bool",
-        )
-    if gold_canon is None:
-        return EvalVerdict(
-            correct=False,
-            parse_status="ok",
-            pred_raw=parsed.raw_answer,
-            pred_value=parsed.value,
-            gold_value=None,
-            reason="invalid_gold_answer",
-        )
 
-    # Check direct match against gold_answer and also gold_exe_ans if numeric
-    ok = _scalar_equiv(parsed.value, parsed.is_percent, gold_canon, gold_is_pct, tol=tol)
-    if not ok and isinstance(gold_exe_ans, (int, float)) and not isinstance(gold_exe_ans, bool):
-        ok = _scalar_equiv(parsed.value, parsed.is_percent, float(gold_exe_ans), False, tol=tol)
+def classify_program_answer_relation(
+    program_str: str,
+    table: list[list[str]] | None,
+    gold_answer: Any,
+    gold_exe_ans: Any,
+    tol: float = 1e-2,
+) -> tuple[bool, ExecutionResult, str, str]:
+    """Execute FinQA program and classify exact relationship to `exe_ans` and `answer`.
 
-    return EvalVerdict(
-        correct=ok,
-        parse_status="ok",
-        pred_raw=parsed.raw_answer,
-        pred_value=parsed.value,
-        gold_value=gold_canon,
-        reason="match" if ok else "value_mismatch",
-    )
+    Returns `(ok, exe_result, status_code, unit_mode)` where `unit_mode` is one of:
+    `"scalar"`, `"bool"`, `"ratio_to_percent"`, `"already_percent"`, `"mismatch"`.
+    """
+    exe = execute_program(program_str, table)
+    if not exe.ok or exe.value is None:
+        err_head = (exe.error or "execution_failed").split(":")[0]
+        return False, exe, f"execution_failed:{err_head}", "mismatch"
+
+    ans_str = "" if gold_answer is None else str(gold_answer).strip()
+    low_ans = ans_str.lower()
+
+    if isinstance(exe.value, str):
+        if low_ans in {"yes", "no", "true", "false"}:
+            gold_b = "yes" if low_ans in {"yes", "true"} else "no"
+            ok = exe.value == gold_b
+            return ok, exe, "ok" if ok else f"bool_mismatch:{exe.value}!={gold_b}", "bool"
+        return False, exe, f"bool_vs_nonbool:{exe.value}!={ans_str}", "mismatch"
+
+    exe_val = float(exe.value)
+
+    if isinstance(gold_exe_ans, (int, float)) and not isinstance(gold_exe_ans, bool):
+        g_exe = float(gold_exe_ans)
+        if not _close_numbers(exe_val, g_exe, rel_tol=tol, abs_tol=1e-4):
+            return False, exe, f"exe_ans_mismatch:{exe_val}!={g_exe}", "mismatch"
+
+    if not ans_str:
+        return True, exe, "ok_no_answer_str", "scalar"
+
+    if low_ans in {"yes", "no", "true", "false"}:
+        return False, exe, f"numeric_vs_bool:{exe_val}!={ans_str}", "mismatch"
+
+    gold_qty, err = parse_quantity(ans_str)
+    if err is not None or gold_qty is None:
+        return False, exe, f"invalid_gold_answer:{err}", "mismatch"
+
+    # Case A/B: Percent / pp / bps written in gold_answer
+    if gold_qty.percent_points is not None:
+        gold_pp = gold_qty.percent_points
+        dec = gold_qty.decimal_places + (2 if gold_qty.unit_kind == "bps" else 0)
+        # Prefer ratio_to_percent when exe * 100 matches gold_pp closer than exe alone (or exe doesn't match directly)
+        ratio_ok = _program_decimal_rounding_close(exe_val * 100.0, gold_pp, dec, tol=max(tol, 0.02))
+        already_ok = _program_decimal_rounding_close(exe_val, gold_pp, dec, tol=max(tol, 0.02))
+        if ratio_ok and not already_ok:
+            return True, exe, "ok", "ratio_to_percent"
+        if already_ok and not ratio_ok:
+            return True, exe, "ok", "already_percent"
+        if ratio_ok and already_ok:
+            has_const_100 = "const_100" in program_str
+            return True, exe, "ok", ("already_percent" if has_const_100 else "ratio_to_percent")
+
+        # Diagnose common FinQA annotation discrepancies honestly
+        if _program_decimal_rounding_close(-exe_val * 100.0, gold_pp, dec, tol=0.02) or _program_decimal_rounding_close(
+            -exe_val, gold_pp, dec, tol=0.02
+        ):
+            return False, exe, f"sign_mismatch:{exe_val}!={ans_str}", "mismatch"
+        return False, exe, f"program_vs_answer_mismatch:{exe_val}!={ans_str}", "mismatch"
+
+    # Case C: Scalar or currency (with optional magnitude word like million)
+    if _close_numbers(exe_val, gold_qty.value, rel_tol=max(tol, 0.02), abs_tol=1e-4) or (
+        gold_qty.scale_word is not None
+        and _close_numbers(exe_val, gold_qty.scaled_value, rel_tol=max(tol, 0.02), abs_tol=1e-4)
+    ):
+        return True, exe, "ok", "scalar"
+
+    # Diagnose common non-% FinQA annotation discrepancies
+    if _close_numbers(exe_val * 100.0, gold_qty.value, rel_tol=0.02, abs_tol=1e-3):
+        return False, exe, f"missing_percent_in_gold_answer:{exe_val}!={ans_str}", "mismatch"
+    if _close_numbers(exe_val / 100.0, gold_qty.value, rel_tol=0.02, abs_tol=1e-4):
+        return False, exe, f"const_100_factor_mismatch:{exe_val}!={ans_str}", "mismatch"
+    if _close_numbers(-exe_val, gold_qty.value, rel_tol=0.02, abs_tol=1e-4):
+        return False, exe, f"sign_mismatch:{exe_val}!={ans_str}", "mismatch"
+    for p10 in (1e3, 1e6, 1e9, 1e-3, 1e-6):
+        if _close_numbers(exe_val * p10, gold_qty.value, rel_tol=0.02, abs_tol=1e-4):
+            return False, exe, f"scale_power_of_10_mismatch:{exe_val}!={ans_str}", "mismatch"
+    return False, exe, f"program_vs_answer_mismatch:{exe_val}!={ans_str}", "mismatch"
 
 
 def program_matches_gold(
@@ -426,36 +864,8 @@ def program_matches_gold(
     tol: float = 1e-2,
 ) -> tuple[bool, ExecutionResult, str]:
     """Verify whether executing `program_str` agrees with BOTH `exe_ans` and `answer` (when present)."""
-    exe = execute_program(program_str, table)
-    if not exe.ok or exe.value is None:
-        return False, exe, exe.error or "execution_failed"
-
-    gold_canon, gold_is_pct = _canonical_gold(gold_answer, gold_exe_ans)
-
-    if isinstance(exe.value, str):
-        ok = exe.value == gold_canon
-        return ok, exe, "ok" if ok else f"bool_discrepancy:{exe.value}!={gold_canon}"
-
-    # exe.value is float
-    if isinstance(gold_exe_ans, (int, float)) and not isinstance(gold_exe_ans, bool):
-        g_exe = float(gold_exe_ans)
-        if abs(exe.value - g_exe) > max(1e-4, tol * max(1.0, abs(g_exe))):
-            return False, exe, f"exe_ans_mismatch:{exe.value}!={g_exe}"
-
-    # Also verify against written gold_answer string when non-empty (prevents noisy sign/ratio mismatches in D2)
-    ans_str = "" if gold_answer is None else str(gold_answer).strip()
-    if ans_str:
-        ans_val, ans_pct, ans_err = parse_number_string(ans_str)
-        if ans_err is None and ans_val is not None:
-            # Allow either ratio (0.9655) or already-scaled percent (96.55) when gold_answer has '%'
-            direct_ok = _scalar_equiv(exe.value, False, ans_val, ans_pct, tol=max(tol, 0.02))
-            scaled_pct_ok = ans_pct and abs(exe.value - ans_val) <= max(0.05, 0.02 * max(1.0, abs(ans_val)))
-            if not (direct_ok or scaled_pct_ok):
-                return False, exe, f"program_vs_answer_mismatch:{exe.value}!={ans_str}"
-        elif isinstance(gold_canon, str):
-            return False, exe, f"type_mismatch:{exe.value}!={gold_canon}"
-
-    return True, exe, "ok"
+    ok, exe, reason, _ = classify_program_answer_relation(program_str, table, gold_answer, gold_exe_ans, tol=tol)
+    return ok, exe, reason
 
 
 def program_to_d2_trace(
@@ -466,9 +876,10 @@ def program_to_d2_trace(
 ) -> tuple[str | None, str]:
     """Derive deterministic D2 step-by-step reasoning from verified FinQA program.
 
-    Returns (d2_target_text, reason). Returns (None, reason) if verification fails.
+    Uses `unit_mode` (`ratio_to_percent` vs `already_percent`) so programs that already scale by
+    `const_100` (e.g. DVN/2012/page_100.pdf-2, UPS/2016/page_34.pdf-3) are never double-multiplied.
     """
-    ok, exe, reason = program_matches_gold(program_str, table, gold_answer, gold_exe_ans)
+    ok, exe, reason, unit_mode = classify_program_answer_relation(program_str, table, gold_answer, gold_exe_ans)
     if not ok:
         return None, reason
 
@@ -479,87 +890,133 @@ def program_to_d2_trace(
         lines.append(f"Step {st['step_idx']}: {st['raw']} = {out_str}")
 
     ans_str = "" if gold_answer is None else str(gold_answer).strip()
-    if "%" in ans_str and isinstance(exe.value, float):
+    if unit_mode == "ratio_to_percent" and isinstance(exe.value, float):
         pct_val = exe.value * 100.0
         lines.append(f"Convert ratio to percentage: {exe.value:.6g} * 100% = {pct_val:.4g}% (reference: {ans_str})")
+    elif unit_mode == "already_percent" and isinstance(exe.value, float):
+        lines.append(f"Percentage result (already scaled in percentage points): {exe.value:.6g}% (reference: {ans_str})")
 
     lines.append(format_gold_answer_tag(gold_answer, gold_exe_ans))
     return "\n".join(lines), "ok"
-
-
-_GSM8K_GOLD_RE = re.compile(r"####\s*([^\n]+)")
-_MC_LETTER_RE = re.compile(r"^\s*\(?([A-Ha-h])\)?[\.\):]?\s*$")
 
 
 def extract_gsm8k_gold(answer_text: str) -> tuple[float | None, str]:
     """Parse GSM8K `#### <number>` reference scalar from official train/dev solution text."""
     m = _GSM8K_GOLD_RE.search(str(answer_text))
     raw = m.group(1).strip() if m else str(answer_text).strip()
-    val, _, err = parse_number_string(raw)
-    if err is not None or val is None:
+    qty, err = parse_quantity(raw)
+    if err is not None or qty is None:
         return None, raw
-    return val, raw
+    return qty.scaled_value if qty.scale_word else qty.value, raw
 
 
 def compare_gsm8k_answer(pred_text: str, gold_number: float, tol: float = 1e-4) -> EvalVerdict:
-    """Strictly parse `<answer>...</answer>` and compare against GSM8K scalar gold."""
-    parsed = extract_answer(pred_text)
-    if parsed.status != "ok" or parsed.value is None:
-        return EvalVerdict(
-            correct=False,
-            parse_status=parsed.status,
-            pred_raw=parsed.raw_answer,
-            pred_value=None,
-            gold_value=gold_number,
-            reason=parsed.error or parsed.status,
-        )
-    # Reject percentage-formatted scalar when GSM8K expects plain number unless exact
-    pred_val = parsed.value / 100.0 if parsed.is_percent else parsed.value
-    ok = abs(pred_val - float(gold_number)) <= tol * max(1.0, abs(float(gold_number)))
-    return EvalVerdict(
-        correct=ok,
-        parse_status="ok",
-        pred_raw=parsed.raw_answer,
-        pred_value=pred_val,
-        gold_value=float(gold_number),
-        reason="match" if ok else "value_mismatch",
-    )
+    """Compare GSM8K output under strict `<answer>...</answer>` and semantic (`\\boxed{}`, explicit answer) modes."""
+    strict = extract_strict_answer(pred_text)
+    semantic = extract_semantic_answer(pred_text)
+    gold_qty = Quantity(raw=str(gold_number), value=float(gold_number), unit_kind="scalar")
+    return _eval_verdict_from_parsed(strict, semantic, gold_qty, None, tol=tol)
+
+
+def _extract_mc_candidate(text: str, strict_only: bool) -> ParseResult:
+    if not text or not str(text).strip():
+        return ParseResult(status="parse_failure", raw_answer=None, source="answer_tag", error="empty_output")
+
+    cleaned = re.sub(r"<think>.*?</think>", "", str(text), flags=re.DOTALL).strip()
+
+    def _parse_mc_frag(frag: str, source: str) -> ParseResult:
+        raw_ans = frag.strip()
+        if not raw_ans:
+            return ParseResult(status="parse_failure", raw_answer=raw_ans, source=source, error="empty_answer_tag")
+        lm = _MC_LETTER_RE.match(raw_ans)
+        if not lm:
+            pref = re.match(r"^\s*\(?([A-Ha-h])\)?[\.\):\s]", raw_ans)
+            if not pref:
+                return ParseResult(
+                    status="invalid_unit", raw_answer=raw_ans, source=source, error=f"not_single_option:{raw_ans}"
+                )
+            letter = pref.group(1).upper()
+        else:
+            letter = lm.group(1).upper()
+        return ParseResult(status="ok", raw_answer=raw_ans, source=source, error=None, is_bool=None, value=None)
+
+    matches = _ANSWER_TAG_RE.findall(cleaned)
+    if matches:
+        cands = [_parse_mc_frag(m, "answer_tag") for m in matches]
+        if len(cands) == 1:
+            return cands[0]
+        letters = []
+        for c in cands:
+            if c.status == "ok" and c.raw_answer:
+                m = re.match(r"^\s*\(?([A-Ha-h])\)?", c.raw_answer)
+                if m:
+                    letters.append(m.group(1).upper())
+        if letters and len(set(letters)) > 1:
+            return ParseResult(status="ambiguous", raw_answer=" | ".join(letters), source="answer_tag", error="ambiguous_mc_tags")
+        return cands[-1]
+
+    if strict_only:
+        if _REFUSAL_RE.search(cleaned):
+            return ParseResult(status="refusal", raw_answer=None, source="answer_tag", error="refusal_without_answer_tag")
+        return ParseResult(status="parse_failure", raw_answer=None, source="answer_tag", error="missing_answer_tag")
+
+    if _REFUSAL_RE.search(cleaned):
+        return ParseResult(status="refusal", raw_answer=None, source="semantic", error="refusal_text")
+
+    boxed = _extract_boxed_spans(cleaned)
+    if boxed:
+        cands = [_parse_mc_frag(b, "boxed") for b in boxed]
+        ok_letters = [
+            re.match(r"^\s*\(?([A-Ha-h])\)?", c.raw_answer or "").group(1).upper()
+            for c in cands
+            if c.status == "ok" and c.raw_answer
+        ]
+        if len(set(ok_letters)) > 1:
+            return ParseResult(status="ambiguous", raw_answer=" | ".join(ok_letters), source="boxed", error="ambiguous_boxed_mc")
+        if ok_letters:
+            return [c for c in cands if c.status == "ok"][-1]
+
+    m_exp = _EXPLICIT_FINAL_RE.search(cleaned)
+    if m_exp:
+        return _parse_mc_frag(m_exp.group(1).strip().splitlines()[0].rstrip("."), "final_answer_phrase")
+
+    return ParseResult(status="parse_failure", raw_answer=None, source="semantic", error="missing_answer_tag")
+
+
+def _mc_letter_from_parse(p: ParseResult) -> str | None:
+    if p.status != "ok" or not p.raw_answer:
+        return None
+    m = _MC_LETTER_RE.match(p.raw_answer) or re.match(r"^\s*\(?([A-Ha-h])\)?[\.\):\s]", p.raw_answer)
+    return m.group(1).upper() if m else None
 
 
 def compare_mc_answer(pred_text: str, gold_letter: str) -> EvalVerdict:
-    """Strictly parse `<answer>X</answer>` single-letter option (A-H) for objective MC retention."""
+    """Dual strict/semantic parser for discrete single-letter multiple choice (A-H)."""
     gold_clean = str(gold_letter).strip().upper()
-    if not pred_text or not str(pred_text).strip():
-        return EvalVerdict(False, "parse_failure", None, None, gold_clean, "empty_output")
+    strict = _extract_mc_candidate(pred_text, strict_only=True)
+    semantic = strict if strict.status == "ok" else _extract_mc_candidate(pred_text, strict_only=False)
 
-    cleaned_text = re.sub(r"<think>.*?</think>", "", pred_text, flags=re.DOTALL).strip()
-    matches = _ANSWER_TAG_RE.findall(cleaned_text)
-    if not matches:
-        if _REFUSAL_RE.search(cleaned_text):
-            return EvalVerdict(False, "refusal", None, None, gold_clean, "refusal_without_answer_tag")
-        return EvalVerdict(False, "parse_failure", None, None, gold_clean, "missing_answer_tag")
+    s_let = _mc_letter_from_parse(strict)
+    sem_let = _mc_letter_from_parse(semantic)
+    s_ok = s_let == gold_clean if s_let is not None else False
+    sem_ok = sem_let == gold_clean if sem_let is not None else False
 
-    raw_ans = matches[-1].strip()
-    if not raw_ans:
-        return EvalVerdict(False, "parse_failure", raw_ans, None, gold_clean, "empty_answer_tag")
-
-    lm = _MC_LETTER_RE.match(raw_ans)
-    if not lm:
-        # Also allow prefix like "B. explanation" inside <answer>
-        pref = re.match(r"^\s*\(?([A-Ha-h])\)?[\.\):\s]", raw_ans)
-        if not pref:
-            return EvalVerdict(False, "invalid_unit", raw_ans, None, gold_clean, f"not_single_option:{raw_ans}")
-        pred_letter = pref.group(1).upper()
-    else:
-        pred_letter = lm.group(1).upper()
-
-    ok = pred_letter == gold_clean
     return EvalVerdict(
-        correct=ok,
-        parse_status="ok",
-        pred_raw=raw_ans,
-        pred_value=pred_letter,
+        correct=s_ok,
+        parse_status=strict.status,
+        pred_raw=strict.raw_answer,
+        pred_value=s_let,
         gold_value=gold_clean,
-        reason="match" if ok else "option_mismatch",
+        reason="match" if s_ok else ("option_mismatch" if s_let is not None else (strict.error or strict.status)),
+        strict_correct=s_ok,
+        semantic_correct=sem_ok,
+        format_compliant=(strict.status == "ok"),
+        strict_status=strict.status,
+        semantic_status=semantic.status,
+        semantic_source=semantic.source,
+        semantic_pred_raw=semantic.raw_answer,
+        semantic_pred_value=sem_let,
+        semantic_reason="match" if sem_ok else (
+            "option_mismatch" if sem_let is not None else (semantic.error or semantic.status)
+        ),
     )
-

@@ -1,0 +1,359 @@
+{
+  "protocol_note": "Zero-GPU rescore; original Stage 0 raw prediction JSONs remain untouched.",
+  "reports": {
+    "base_finqa": {
+      "source": "reports\\stage0\\baseline_dev.json",
+      "n_total": 50,
+      "legacy_accuracy": 0.52,
+      "strict_accuracy": 0.5,
+      "semantic_accuracy": 0.54,
+      "format_compliance_rate": 0.74,
+      "truncation_rate": 0.02,
+      "ambiguous_rate": 0.04,
+      "strict_parse_breakdown": {
+        "ok": 37,
+        "ambiguous": 2,
+        "parse_failure": 5,
+        "invalid_unit": 5,
+        "refusal": 1
+      },
+      "semantic_parse_breakdown": {
+        "ok": 40,
+        "ambiguous": 2,
+        "invalid_unit": 5,
+        "parse_failure": 2,
+        "refusal": 1
+      },
+      "semantic_source_breakdown": {
+        "answer_tag": 37,
+        "concluding_sentence": 2,
+        "boxed": 1
+      }
+    },
+    "smoke_finqa": {
+      "source": "experiments\\stage0_smoke_d2_seed42\\dev_eval_hf.json",
+      "n_total": 50,
+      "legacy_accuracy": 0.12,
+      "strict_accuracy": 0.08,
+      "semantic_accuracy": 0.16,
+      "format_compliance_rate": 0.38,
+      "truncation_rate": 0.12,
+      "ambiguous_rate": 0.08,
+      "strict_parse_breakdown": {
+        "ok": 19,
+        "parse_failure": 22,
+        "invalid_unit": 5,
+        "ambiguous": 4
+      },
+      "semantic_parse_breakdown": {
+        "ok": 24,
+        "parse_failure": 17,
+        "invalid_unit": 5,
+        "ambiguous": 4
+      },
+      "semantic_source_breakdown": {
+        "answer_tag": 19,
+        "concluding_sentence": 2,
+        "final_answer_phrase": 3
+      }
+    },
+    "base_gsm8k": {
+      "source": "reports\\stage0\\baseline_gsm8k_dev_30.json",
+      "n_total": 30,
+      "legacy_accuracy": 0.4667,
+      "strict_accuracy": 0.4667,
+      "semantic_accuracy": 0.8,
+      "format_compliance_rate": 0.5,
+      "truncation_rate": 0.0,
+      "ambiguous_rate": 0.0,
+      "strict_parse_breakdown": {
+        "ok": 15,
+        "parse_failure": 15
+      },
+      "semantic_parse_breakdown": {
+        "ok": 30
+      },
+      "semantic_source_breakdown": {
+        "answer_tag": 15,
+        "boxed": 15
+      }
+    },
+    "smoke_gsm8k": {
+      "source": "experiments\\stage0_smoke_d2_seed42\\gsm8k_dev_30_hf.json",
+      "n_total": 30,
+      "legacy_accuracy": 0.4333,
+      "strict_accuracy": 0.4333,
+      "semantic_accuracy": 0.8333,
+      "format_compliance_rate": 0.4667,
+      "truncation_rate": 0.0,
+      "ambiguous_rate": 0.0,
+      "strict_parse_breakdown": {
+        "parse_failure": 16,
+        "ok": 14
+      },
+      "semantic_parse_breakdown": {
+        "ok": 30
+      },
+      "semantic_source_breakdown": {
+        "concluding_sentence": 3,
+        "boxed": 13,
+        "answer_tag": 14
+      }
+    },
+    "base_finesse": {
+      "source": "reports\\stage0\\baseline_finesse_dev_30.json",
+      "n_total": 30,
+      "legacy_accuracy": 0.3333,
+      "strict_accuracy": 0.3333,
+      "semantic_accuracy": 0.3333,
+      "format_compliance_rate": 0.6667,
+      "truncation_rate": 0.1,
+      "ambiguous_rate": 0.0,
+      "strict_parse_breakdown": {
+        "ok": 20,
+        "parse_failure": 10
+      },
+      "semantic_parse_breakdown": {
+        "ok": 20,
+        "parse_failure": 10
+      },
+      "semantic_source_breakdown": {
+        "answer_tag": 20
+      }
+    }
+  },
+  "learning_forgetting_matrices": {
+    "finqa": {
+      "legacy": {
+        "metrics": {
+          "n": 50,
+          "n11": 6,
+          "n10": 20,
+          "n01": 0,
+          "n00": 24,
+          "baseline_acc": 0.52,
+          "trained_acc": 0.12,
+          "delta_acc": -0.4,
+          "gain_rate_G": 0.0,
+          "retention_rate_R": 0.23076923076923078,
+          "degradation_rate_F": 0.7692307692307692
+        },
+        "bootstrap_ci": {
+          "delta_acc": {
+            "mean": -0.40017817779626236,
+            "ci_low": -0.5306122448979592,
+            "ci_high": -0.2692307692307692
+          },
+          "gain_rate_G": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0
+          },
+          "retention_rate_R": {
+            "mean": 0.23068169476110664,
+            "ci_low": 0.08,
+            "ci_high": 0.4
+          }
+        },
+        "mcnemar": {
+          "n10": 20,
+          "n01": 0,
+          "discordant": 20,
+          "p_value": 1.9073486328125e-06
+        }
+      },
+      "strict": {
+        "metrics": {
+          "n": 50,
+          "n11": 4,
+          "n10": 21,
+          "n01": 0,
+          "n00": 25,
+          "baseline_acc": 0.5,
+          "trained_acc": 0.08,
+          "delta_acc": -0.42,
+          "gain_rate_G": 0.0,
+          "retention_rate_R": 0.16,
+          "degradation_rate_F": 0.84
+        },
+        "bootstrap_ci": {
+          "delta_acc": {
+            "mean": -0.4199998977341781,
+            "ci_low": -0.56,
+            "ci_high": -0.2857142857142857
+          },
+          "gain_rate_G": {
+            "mean": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 0.0
+          },
+          "retention_rate_R": {
+            "mean": 0.1608293480395888,
+            "ci_low": 0.037037037037037035,
+            "ci_high": 0.32
+          }
+        },
+        "mcnemar": {
+          "n10": 21,
+          "n01": 0,
+          "discordant": 21,
+          "p_value": 9.5367431640625e-07
+        }
+      },
+      "semantic": {
+        "metrics": {
+          "n": 50,
+          "n11": 7,
+          "n10": 20,
+          "n01": 1,
+          "n00": 22,
+          "baseline_acc": 0.54,
+          "trained_acc": 0.16,
+          "delta_acc": -0.38,
+          "gain_rate_G": 0.043478260869565216,
+          "retention_rate_R": 0.25925925925925924,
+          "degradation_rate_F": 0.7407407407407407
+        },
+        "bootstrap_ci": {
+          "delta_acc": {
+            "mean": -0.38040820608695797,
+            "ci_low": -0.5306122448979592,
+            "ci_high": -0.23529411764705882
+          },
+          "gain_rate_G": {
+            "mean": 0.04356038306245004,
+            "ci_low": 0.0,
+            "ci_high": 0.14285714285714285
+          },
+          "retention_rate_R": {
+            "mean": 0.25995807758117206,
+            "ci_low": 0.10714285714285714,
+            "ci_high": 0.4375624999999991
+          }
+        },
+        "mcnemar": {
+          "n10": 20,
+          "n01": 1,
+          "discordant": 21,
+          "p_value": 2.09808349609375e-05
+        }
+      }
+    },
+    "gsm8k": {
+      "legacy": {
+        "metrics": {
+          "n": 30,
+          "n11": 8,
+          "n10": 6,
+          "n01": 5,
+          "n00": 11,
+          "baseline_acc": 0.4666666666666667,
+          "trained_acc": 0.43333333333333335,
+          "delta_acc": -0.03333333333333333,
+          "gain_rate_G": 0.3125,
+          "retention_rate_R": 0.5714285714285714,
+          "degradation_rate_F": 0.4285714285714286
+        },
+        "bootstrap_ci": {
+          "delta_acc": {
+            "mean": -0.03353333333333333,
+            "ci_low": -0.26666666666666666,
+            "ci_high": 0.16666666666666666
+          },
+          "gain_rate_G": {
+            "mean": 0.3117130923257493,
+            "ci_low": 0.09090909090909091,
+            "ci_high": 0.5555555555555556
+          },
+          "retention_rate_R": {
+            "mean": 0.5712321180859418,
+            "ci_low": 0.3,
+            "ci_high": 0.8333333333333334
+          }
+        },
+        "mcnemar": {
+          "n10": 6,
+          "n01": 5,
+          "discordant": 11,
+          "p_value": 1.0
+        }
+      },
+      "strict": {
+        "metrics": {
+          "n": 30,
+          "n11": 8,
+          "n10": 6,
+          "n01": 5,
+          "n00": 11,
+          "baseline_acc": 0.4666666666666667,
+          "trained_acc": 0.43333333333333335,
+          "delta_acc": -0.03333333333333333,
+          "gain_rate_G": 0.3125,
+          "retention_rate_R": 0.5714285714285714,
+          "degradation_rate_F": 0.4285714285714286
+        },
+        "bootstrap_ci": {
+          "delta_acc": {
+            "mean": -0.03353333333333333,
+            "ci_low": -0.26666666666666666,
+            "ci_high": 0.16666666666666666
+          },
+          "gain_rate_G": {
+            "mean": 0.3117130923257493,
+            "ci_low": 0.09090909090909091,
+            "ci_high": 0.5555555555555556
+          },
+          "retention_rate_R": {
+            "mean": 0.5712321180859418,
+            "ci_low": 0.3,
+            "ci_high": 0.8333333333333334
+          }
+        },
+        "mcnemar": {
+          "n10": 6,
+          "n01": 5,
+          "discordant": 11,
+          "p_value": 1.0
+        }
+      },
+      "semantic": {
+        "metrics": {
+          "n": 30,
+          "n11": 22,
+          "n10": 2,
+          "n01": 3,
+          "n00": 3,
+          "baseline_acc": 0.8,
+          "trained_acc": 0.8333333333333334,
+          "delta_acc": 0.03333333333333333,
+          "gain_rate_G": 0.5,
+          "retention_rate_R": 0.9166666666666666,
+          "degradation_rate_F": 0.08333333333333337
+        },
+        "bootstrap_ci": {
+          "delta_acc": {
+            "mean": 0.03361,
+            "ci_low": -0.1,
+            "ci_high": 0.16666666666666666
+          },
+          "gain_rate_G": {
+            "mean": 0.5018647796403327,
+            "ci_low": 0.0,
+            "ci_high": 1.0
+          },
+          "retention_rate_R": {
+            "mean": 0.9163116609672608,
+            "ci_low": 0.7916666666666666,
+            "ci_high": 1.0
+          }
+        },
+        "mcnemar": {
+          "n10": 2,
+          "n01": 3,
+          "discordant": 5,
+          "p_value": 1.0
+        }
+      }
+    }
+  }
+}

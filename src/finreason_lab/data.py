@@ -570,6 +570,11 @@ def prepare_stage0_finqa(
     meta = {
         "finqa_revision": finqa_revision,
         "finqa_license": "MIT",
+        "verifier_protocol": "p0_v2_unit_strict",
+        "official_finqa_vs_custom_rule": {
+            "official_evaluate_py": "Checks symbolic AST equal_program and 5-decimal exact exe_res == gold_exe_ans after converting '%' via /100; does not extract free-text answers or handle written scale words like '$ 47.9 million'.",
+            "finreason_custom_protocol": "Requires both exe_ans agreement and written gold_answer unit/magnitude consistency (percent vs pp vs ratio vs currency+scale); separates strict <answer> accuracy from semantic answer accuracy; avoids double *100 when program uses const_100.",
+        },
         "seed": seed,
         "test_isolation_note": "official test.json was NOT downloaded or read during Stage 0 preparation.",
         "train_audit": train_audit,

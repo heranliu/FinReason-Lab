@@ -4,7 +4,10 @@
 
 A controlled, reproducible research codebase studying supervised fine-tuning (answer-only `D1` vs. program-derived reasoning `D2`), frozen-initial-model KL self-distillation, and LoRA weight interpolation (`W0 + gamma * DeltaW`) on `Qwen/Qwen3-1.7B` under strict compute budgets.
 
-> **Current Stage 0 Status:** **Gate G0 PASSED** (validated on Google Colab **Tesla T4** with `Qwen/Qwen3-1.7B`: 100-sample D2 LoRA SFT, base-freeze & reload check `0.0` logit diff, E00 baselines on FinQA/GSM8K/FINESSE/MMLU, and 17/17 local unit tests passing). Paused before Stage 1 pending user review.
+> **Current Stage Status:**
+> - **Gate G0 PASSED** (Tesla T4 Stage 0 smoke run, freeze & reload `0.0` logit diff).
+> - **P0/P1 & Stage 0 Rescoring COMPLETED**: Dual strict/semantic scoring ([stage0_rescore_report.md](reports/stage0/stage0_rescore_report.md)), percentage/unit normalization, grad-accum/GradScaler tracking, resume checkpoints, GPU-hour cost model, P1 `merge_and_unload()` validation (`1.727x` speedup, `1.00` verdict agreement), and 22/22 unit tests passing ([p0_defect_fix_report.md](reports/stage1/p0_defect_fix_report.md)).
+> - **Stage 1 GPU Execution (Partial — Free T4 Quota Pending Refill):** `E00` complete baseline (`FinQA-200` 0-shot/3-shot, `GSM8K-150`, `Thinking` 50/30) and full 2-epoch `E01` (D1) training + 5 saved checkpoints + `ep0.5` dev evals completed ([stage1_summary.md](reports/stage1/stage1_summary.md)). `E01 ep1.0–2.0` evals and `E02` (D2) training/evals await free Colab T4 quota refill (`2026-11-29T09:13:44Z`).
 
 ## Repository Structure
 
@@ -12,25 +15,31 @@ A controlled, reproducible research codebase studying supervised fine-tuning (an
 FinReason-Lab/
   configs/
     stage0.yaml                       # Pinned revisions, LoRA, SFT, and Stage 0 smoke config
-    stage{1..3}_*.yaml                # Draft configs for E01-E04 (pending G0 freeze)
+    stage1_e01_d1.yaml                # Frozen Stage 1 E01 (D1 Answer-only) 2-epoch config
+    stage1_e02_d2.yaml                # Frozen Stage 1 E02 (D2 Program-derived Reasoning) 2-epoch config
+    stage{2,3}_*.yaml                 # Draft configs for later stages
   docs/
     research_plan_v1_final.md         # Frozen V1.0-final research protocol
     colab_quickstart.md               # Colab GPU runbook for Stage 0 G0 validation
     technical_walkthrough.md          # Section 16 technical walkthrough (math, shapes, code links)
   src/finreason_lab/
-    verify.py                         # FinQA executor, <answer> parser, GSM8K/MC verifiers, D2 builder
+    verify.py                         # FinQA executor, unit-strict Quantity comparator, strict/semantic parser, D2 builder
     data.py                           # FinQA/GSM8K/MMLU/FINESSE loaders, masking, near-dup/bias audits
     losses.py                         # Explicit masked CE, FP32 chunked forward KL, self-distillation loss
     distill.py                        # Safe teacher forward, LoRA gamma interpolation, E05 gamma selector
-    sft.py                            # LoRA SFT / KD trainer with checkpoints, freeze & reload checks
-    evaluate.py                       # Dev/test guard, HF & vLLM backends, MMLU log-likelihood scorer
+    sft.py                            # LoRA SFT / KD trainer with window accum fix, GradScaler skips & resume
+    evaluate.py                       # Dev/test guard, merge_and_unload(), .partial.jsonl resume, zero-GPU rescorer
     retention.py                      # n11/n10/n01/n00 learning-retention metrics, bootstrap CI, McNemar
-    cost_model.py                     # Stage 0->Stages 1-5 CU budget projector & degradation tiers
+    cost_model.py                     # GPU-hour primary compute budget projector & degradation tiers
     cli.py                            # Unified CLI entrypoints
-  notebooks/
-    01_sft_smoke_test.ipynb           # Stage 0 Colab GPU smoke test & compute profiler
-    02_stage1_3_core_experiments.ipynb # Stage 1-3 E00-E05 notebook (gated behind G0 pass)
-  reports/stage0/                     # Stage 0 audit, mapping, ledger, profile, and summary
+  scripts/
+    run_stage0_colab.py               # Stage 0 Colab T4 runner
+    run_stage1_colab.py               # Stage 1 subprocess-isolated Colab T4 runner
+    colab_orchestrate.py              # Local Colab CLI session orchestrator (chunked upload + download fallback)
+    analyze_stage1.py                 # Stage 1 metrics aggregator (strict/semantic, stratified, retention)
+  reports/
+    stage0/                           # Stage 0 audit, rescore report, compute ledger, profile, budget
+    stage1/                           # P0 defect fix report, P1 merge benchmark, E00 baselines, Stage 1 summary
   tests/                              # Hand-calculated tensor tests & tiny-Qwen3 integration tests
 ```
 
@@ -38,8 +47,6 @@ FinReason-Lab/
 
 ```powershell
 .venv\Scripts\python.exe -m pytest -v
-.venv\Scripts\python.exe -m finreason_lab.cli prepare --config configs/stage0.yaml
-.venv\Scripts\python.exe -m finreason_lab.cli audit-finesse --output data/manifests/stage0/finesse_exclusion_plan.json
+.venv\Scripts\python.exe -m finreason_lab.cli rescore-stage0
+.venv\Scripts\python.exe scripts/analyze_stage1.py
 ```
-
-For real `Qwen/Qwen3-1.7B` GPU smoke training and G0 sign-off, see [docs/colab_quickstart.md](docs/colab_quickstart.md) and [notebooks/01_sft_smoke_test.ipynb](notebooks/01_sft_smoke_test.ipynb).

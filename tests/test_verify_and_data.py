@@ -137,3 +137,67 @@ def test_split_permission_guard() -> None:
         enforce_split_guard("confirmatory_finqa", allow_confirmatory_test=True, frozen_config_hash=None)
     enforce_split_guard("dev")
     enforce_split_guard("public_test", allow_confirmatory_test=True, frozen_config_hash="abc123")
+
+
+def test_percentage_unit_and_magnitude_boundaries() -> None:
+    from finreason_lab.verify import compare_gsm8k_answer, extract_semantic_answer, parse_quantity, quantities_equivalent
+
+    # Boundary tests explicitly mandated by P0 Task 2
+    assert not compare_answers("<answer>25%</answer>", "0.25%", 0.0025).correct
+    assert not compare_answers("<answer>1%</answer>", "0%", 0.0).correct
+    assert not compare_answers("<answer>0.1%</answer>", "1%", 0.01).correct
+    assert not compare_answers("<answer>25</answer>", "0.25", 0.25).correct
+    assert not compare_answers("<answer>25</answer>", "25%", 0.25).correct
+    assert not compare_answers("<answer>4667%</answer>", "46.67%", 46.67488).correct
+
+    # Valid equivalent encodings
+    assert compare_answers("<answer>25%</answer>", "25%", 0.25).correct
+    assert compare_answers("<answer>0.25</answer>", "25%", 0.25).correct
+    assert compare_answers("<answer>46.67%</answer>", "46.67%", 46.67488).correct
+    assert compare_answers("<answer>-3.08%</answer>", "-3.08%", -3.08).correct
+    assert compare_answers("<answer>$ 47.9 million</answer>", "$ 47.9 million", 47.9).correct
+    assert compare_answers("<answer>$ 47,900,000</answer>", "$ 47.9 million", 47.9).correct
+    assert not compare_answers("<answer>$ 47.9 billion</answer>", "$ 47.9 million", 47.9).correct
+
+    q_bps, err_b = parse_quantity("100 bps")
+    assert err_b is None and q_bps is not None
+    q_pct, _ = parse_quantity("1%")
+    assert q_pct is not None and quantities_equivalent(q_bps, q_pct)
+
+    # D2 const_100 trace never double-multiplies DVN or UPS
+    tr_dvn, r_dvn = program_to_d2_trace("add(379, 433), divide(379, #0), multiply(#1, const_100)", None, "46.67%", 46.67488)
+    assert tr_dvn is not None and r_dvn == "ok" and "4667%" not in tr_dvn and "<answer>46.67%</answer>" in tr_dvn
+
+    tr_ipg, r_ipg = program_to_d2_trace("subtract(283.6, 235.7)", None, "$ 47.9 million", 47.9)
+    assert tr_ipg is not None and r_ipg == "ok" and "<answer>$ 47.9 million</answer>" in tr_ipg
+
+
+def test_dual_strict_and_semantic_extraction_cases() -> None:
+    from finreason_lab.verify import compare_gsm8k_answer, extract_semantic_answer
+
+    # Exact Stage 0 failure cases from Task 1
+    v_gsm = compare_gsm8k_answer("So, the tank holds $ \\boxed{24} $ gallons when full.", 24.0)
+    assert not v_gsm.strict_correct and v_gsm.strict_status == "parse_failure"
+    assert not v_gsm.format_compliant
+    assert v_gsm.semantic_correct and v_gsm.semantic_source == "boxed"
+
+    v_aon = compare_answers(
+        "The highest value for total operating segments during this period is 11287.",
+        gold_answer="11287",
+        gold_exe_ans=11287.0,
+    )
+    assert not v_aon.strict_correct and v_aon.strict_status == "parse_failure"
+    assert v_aon.semantic_correct and v_aon.semantic_source == "concluding_sentence"
+
+    # Must NEVER grab arbitrary last number from intermediate arithmetic steps
+    v_step = compare_answers("Step 1: 100 - 80 = 20.\nNow divide 20 by 80", gold_answer="20", gold_exe_ans=20.0)
+    assert not v_step.strict_correct and not v_step.semantic_correct
+
+    # Ambiguous multi-value output must be flagged ambiguous and NOT marked correct
+    v_amb = compare_answers("<answer>3.01% and 15.81%</answer>", gold_answer="3.0%", gold_exe_ans=0.0301)
+    assert not v_amb.strict_correct and not v_amb.semantic_correct
+    assert v_amb.semantic_status == "ambiguous"
+
+    amb_box = extract_semantic_answer("Either \\boxed{10} or \\boxed{20}")
+    assert amb_box.status == "ambiguous"
+
