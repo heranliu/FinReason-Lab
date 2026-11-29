@@ -228,8 +228,15 @@ def test_tiny_qwen3_sft_kd_teacher_isolation_and_lora_interpolation(tmp_path: Pa
             assert torch.allclose(sd_half[k], 0.5 * sd[k])
 
     # In-place gamma=0.5 scales DeltaW by 0.5, then gamma=0.0 matches base exactly
+    from finreason_lab.distill import compute_lora_delta_norm
+
+    norm_full = compute_lora_delta_norm(peft_m)
+    assert norm_full > 0.0
     apply_lora_interpolation(peft_m, gamma=0.5)
+    norm_half = compute_lora_delta_norm(peft_m)
+    assert norm_half == pytest.approx(0.5 * norm_full, rel=1e-5)
     apply_lora_interpolation(peft_m, gamma=0.0)
+    assert compute_lora_delta_norm(peft_m) == pytest.approx(0.0)
     with torch.no_grad():
         g0_logits = peft_m(input_ids=probe_ids, attention_mask=probe_mask).logits.clone()
     assert torch.allclose(g0_logits, base_logits_ref, atol=1e-5)

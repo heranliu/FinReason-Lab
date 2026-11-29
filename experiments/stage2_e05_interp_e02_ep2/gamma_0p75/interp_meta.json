@@ -1,0 +1,9 @@
+{
+  "gamma": 0.75,
+  "source_adapter_dir": "experiments/stage1_e02_d2_seed42/checkpoint_step_250",
+  "source_adapter_hash": "6094534f2a5c887150d6bf82a1ef326f94bdb399c4320b1f0d942268e01f7b78",
+  "full_lora_delta_norm": 3.9004265797170365,
+  "interpolated_lora_delta_norm": 2.925319940926273,
+  "expected_linear_norm": 2.9253199347877774,
+  "scaled_tensors": 196
+}

@@ -49,3 +49,24 @@ def test_paired_bootstrap_cluster_and_mcnemar() -> None:
     mc = mcnemar_test(n10=0, n01=3)
     assert mc["discordant"] == 3
     assert mc["p_value"] == pytest.approx(0.25)
+
+
+def test_stratified_paired_bootstrap_avoids_few_cluster_collapse() -> None:
+    from finreason_lab.retention import stratified_paired_bootstrap_ci
+
+    # Five strata with mixed outcomes where 5-cluster resampling could collapse when subset deltas are identical
+    # Here every subset has delta=0 (Wait: 1 flip each way across strata avoids all-zero cluster mean when stratified)
+    c0 = [1, 0, 1, 0] * 5  # 20 items, 5 strata
+    c1 = [0, 1, 1, 0] * 5
+    strata = [f"s{i // 4}" for i in range(20)]
+
+    # Cluster bootstrap over 5 strata where EVERY cluster has exact delta=0 gives degenerate [0.0, 0.0]!
+    ci_cluster = paired_bootstrap_ci(c0, c1, cluster_ids=strata, n_resamples=1000, seed=42)
+    assert ci_cluster["delta_acc"]["ci_low"] == pytest.approx(0.0)
+    assert ci_cluster["delta_acc"]["ci_high"] == pytest.approx(0.0)
+
+    # Stratified item bootstrap resamples items within each stratum and produces a non-degenerate interval
+    ci_strat = stratified_paired_bootstrap_ci(c0, c1, strata_ids=strata, n_resamples=1000, seed=42)
+    assert ci_strat["delta_acc"]["ci_low"] < 0.0 < ci_strat["delta_acc"]["ci_high"]
+    assert ci_strat["retention_rate_R"]["ci_low"] < ci_strat["retention_rate_R"]["mean"] < ci_strat["retention_rate_R"]["ci_high"]
+

@@ -1020,3 +1020,262 @@ def compare_mc_answer(pred_text: str, gold_letter: str) -> EvalVerdict:
             "option_mismatch" if sem_let is not None else (semantic.error or semantic.status)
         ),
     )
+
+
+_DSL_STEP_LINE_RE = re.compile(
+    r"^\s*Step\s+(\d+)\s*:\s*([a-zA-Z_][a-zA-Z0-9_]*\([^()\n]*\))\s*=\s*(.+?)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _extract_numeric_tokens(text: str) -> list[float]:
+    nums: list[float] = []
+    for tok in re.findall(r"(?<![a-zA-Z0-9_])[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?", text):
+        q, err = parse_quantity(tok)
+        if err is None and q is not None:
+            nums.append(q.value)
+            if q.ratio_value is not None:
+                nums.append(q.ratio_value)
+            if q.percent_points is not None:
+                nums.append(q.percent_points)
+    return nums
+
+
+def _operand_in_evidence(arg_tok: str, evidence_nums: list[float], evidence_raw: str) -> bool:
+    t = arg_tok.strip()
+    if not t or t.startswith("#") or t in CONST_MAP:
+        return True
+    if t.lower() in evidence_raw.lower():
+        return True
+    q, err = parse_quantity(t)
+    if err is not None or q is None:
+        return False
+    cands = [q.value]
+    if q.ratio_value is not None:
+        cands.append(q.ratio_value)
+    if q.percent_points is not None:
+        cands.append(q.percent_points)
+    for ev in evidence_nums:
+        for cv in cands:
+            if _close_numbers(cv, ev, rel_tol=1e-4, abs_tol=1e-4):
+                return True
+    return False
+
+
+def verify_generated_dsl_trace(
+    raw_output: str,
+    table: list[list[str]] | None,
+    prompt_text: str,
+    gold_answer: Any,
+    gold_exe_ans: Any = None,
+) -> dict[str, Any]:
+    """Parse & re-execute E02 DSL trace (`Step k: op(a, b) = claimed`) to audit reasoning faithfulness."""
+    cleaned = re.sub(r"<think>.*?</think>", "", str(raw_output or ""), flags=re.DOTALL).strip()
+    step_matches: list[tuple[int, str, str]] = []
+    for line in cleaned.splitlines():
+        m = _DSL_STEP_LINE_RE.match(line)
+        if m:
+            step_matches.append((int(m.group(1)), m.group(2).strip(), m.group(3).strip()))
+
+    final_verdict = compare_answers(raw_output, gold_answer, gold_exe_ans)
+    if not step_matches:
+        return {
+            "program_parsed": False,
+            "num_steps": 0,
+            "steps_accurate": 0,
+            "step_accuracy": None,
+            "all_steps_accurate": False,
+            "execution_ok": False,
+            "execution_correct": False,
+            "answer_program_consistent": False,
+            "operands_grounded_in_input": False,
+            "ungrounded_operands": [],
+            "final_strict_correct": final_verdict.strict_correct,
+            "final_semantic_correct": final_verdict.semantic_correct,
+            "right_answer_wrong_reasoning": False,
+            "error": "no_dsl_step_lines",
+        }
+
+    program_str = ", ".join(expr for _, expr, _ in step_matches)
+    exe = execute_program(program_str, table)
+    if not exe.ok or len(exe.steps) != len(step_matches):
+        return {
+            "program_parsed": False,
+            "num_steps": len(step_matches),
+            "steps_accurate": 0,
+            "step_accuracy": 0.0,
+            "all_steps_accurate": False,
+            "execution_ok": False,
+            "execution_correct": False,
+            "answer_program_consistent": False,
+            "operands_grounded_in_input": False,
+            "ungrounded_operands": [],
+            "final_strict_correct": final_verdict.strict_correct,
+            "final_semantic_correct": final_verdict.semantic_correct,
+            "right_answer_wrong_reasoning": False,
+            "error": exe.error or "dsl_execution_failed",
+        }
+
+    steps_accurate = 0
+    step_details: list[dict[str, Any]] = []
+    evidence_nums = _extract_numeric_tokens(prompt_text)
+    ungrounded_ops: list[str] = []
+
+    for (idx, expr, claimed_str), st in zip(step_matches, exe.steps):
+        true_val = st["output"]
+        if isinstance(true_val, str):
+            step_ok = claimed_str.strip().lower() == true_val
+        else:
+            q_cl, err_cl = parse_quantity(claimed_str)
+            if err_cl is not None or q_cl is None:
+                step_ok = False
+            else:
+                step_ok = _close_numbers(q_cl.value, float(true_val), rel_tol=1e-3, abs_tol=1e-4) or (
+                    q_cl.ratio_value is not None and _close_numbers(q_cl.ratio_value, float(true_val), rel_tol=1e-3, abs_tol=1e-4)
+                )
+        if step_ok:
+            steps_accurate += 1
+
+        if st["op"] not in {"table_max", "table_min", "table_sum", "table_average"}:
+            for arg in st["args"]:
+                if not _operand_in_evidence(arg, evidence_nums, prompt_text):
+                    ungrounded_ops.append(arg)
+
+        step_details.append(
+            {
+                "step_idx": idx,
+                "expr": expr,
+                "claimed": claimed_str,
+                "true_output": true_val,
+                "step_accurate": step_ok,
+            }
+        )
+
+    # Evaluate re-executed program outcome against gold and against model's own predicted final answer
+    gold_primary, gold_exe = _canonical_gold_quantities(gold_answer, gold_exe_ans)
+    if isinstance(exe.value, str):
+        exe_gold_ok = isinstance(gold_primary, str) and exe.value == gold_primary
+    else:
+        assert exe.value is not None
+        exe_val = float(exe.value)
+        exe_gold_ok = False
+        if isinstance(gold_primary, Quantity):
+            if gold_primary.percent_points is not None:
+                exe_gold_ok = _close_numbers(exe_val * 100.0, gold_primary.percent_points, rel_tol=1e-2, abs_tol=1e-4) or _close_numbers(
+                    exe_val, gold_primary.percent_points, rel_tol=1e-2, abs_tol=1e-4
+                )
+            else:
+                exe_gold_ok = _close_numbers(exe_val, gold_primary.value, rel_tol=1e-2, abs_tol=1e-4) or _close_numbers(
+                    exe_val, gold_primary.scaled_value, rel_tol=1e-2, abs_tol=1e-4
+                )
+        if not exe_gold_ok and isinstance(gold_exe, Quantity):
+            if gold_exe.percent_points is not None:
+                exe_gold_ok = _close_numbers(exe_val * 100.0, gold_exe.percent_points, rel_tol=1e-2, abs_tol=1e-4) or _close_numbers(
+                    exe_val, gold_exe.percent_points, rel_tol=1e-2, abs_tol=1e-4
+                )
+            else:
+                exe_gold_ok = _close_numbers(exe_val, gold_exe.value, rel_tol=1e-2, abs_tol=1e-4)
+
+    pred_parsed = extract_semantic_answer(raw_output)
+    if pred_parsed.status != "ok":
+        ans_prog_ok = False
+    elif isinstance(exe.value, str):
+        ans_prog_ok = pred_parsed.is_bool is not None and (("yes" if pred_parsed.is_bool else "no") == exe.value)
+    else:
+        assert pred_parsed.quantity is not None and exe.value is not None
+        exe_val = float(exe.value)
+        pq = pred_parsed.quantity
+        if pq.percent_points is not None:
+            ans_prog_ok = _close_numbers(exe_val * 100.0, pq.percent_points, rel_tol=1e-2, abs_tol=1e-4) or _close_numbers(
+                exe_val, pq.percent_points, rel_tol=1e-2, abs_tol=1e-4
+            )
+        else:
+            ans_prog_ok = _close_numbers(exe_val, pq.value, rel_tol=1e-2, abs_tol=1e-4) or _close_numbers(
+                exe_val, pq.scaled_value, rel_tol=1e-2, abs_tol=1e-4
+            )
+
+    all_steps_acc = steps_accurate == len(step_matches)
+    operands_grounded = len(ungrounded_ops) == 0
+    right_ans_wrong_reason = bool(
+        final_verdict.semantic_correct and not (all_steps_acc and exe_gold_ok and ans_prog_ok)
+    )
+    return {
+        "program_parsed": True,
+        "num_steps": len(step_matches),
+        "steps_accurate": steps_accurate,
+        "step_accuracy": steps_accurate / len(step_matches),
+        "all_steps_accurate": all_steps_acc,
+        "execution_ok": True,
+        "execution_correct": exe_gold_ok,
+        "answer_program_consistent": ans_prog_ok,
+        "operands_grounded_in_input": operands_grounded,
+        "ungrounded_operands": ungrounded_ops,
+        "final_strict_correct": final_verdict.strict_correct,
+        "final_semantic_correct": final_verdict.semantic_correct,
+        "right_answer_wrong_reasoning": right_ans_wrong_reason,
+        "step_details": step_details,
+        "true_exe_value": exe.value,
+        "error": None,
+    }
+
+
+def _curr_norm(c: str | None) -> str | None:
+    if c is None:
+        return None
+    u = c.strip().upper()
+    if u in {"$", "US$", "USD"}:
+        return "USD"
+    if u in {"€", "EUR"}:
+        return "EUR"
+    if u in {"£", "GBP"}:
+        return "GBP"
+    return u
+
+
+def compare_answers_strict_ablation(
+    pred_text: str,
+    gold_answer: Any,
+    gold_exe_ans: Any = None,
+    *,
+    tol: float = 1e-2,
+    require_currency_match: bool = False,
+    require_explicit_scale_match: bool = False,
+    strict_pp_vs_ratio: bool = False,
+    disable_exe_ans_fallback: bool = False,
+) -> tuple[bool, bool]:
+    """Sensitivity ablation over scoring strictness (returns `(strict_ok, semantic_ok)`).
+
+    Leaves primary `compare_answers()` frozen untouched.
+    """
+    strict = extract_strict_answer(pred_text)
+    semantic = extract_semantic_answer(pred_text)
+    gold_primary, gold_exe = _canonical_gold_quantities(gold_answer, gold_exe_ans)
+
+    def _check_one(p: ParseResult) -> bool:
+        if p.status != "ok":
+            return False
+        if p.is_bool is not None:
+            return isinstance(gold_primary, str) and (("yes" if p.is_bool else "no") == gold_primary)
+        assert p.quantity is not None
+        if isinstance(gold_primary, str):
+            return False
+        pq = p.quantity
+
+        def _matches_qty(gq: Quantity) -> bool:
+            if require_currency_match and gq.currency is not None:
+                if _curr_norm(pq.currency) != _curr_norm(gq.currency):
+                    return False
+            if require_explicit_scale_match and gq.scale_word is not None:
+                # Reject bare table-scale shortcut if gold carries explicit scale word unless scaled_value matches
+                return _close_numbers(pq.scaled_value, gq.scaled_value, rel_tol=tol, abs_tol=1e-4)
+            if strict_pp_vs_ratio and gq.is_percent and not pq.is_percent:
+                return False
+            return quantities_equivalent(pq, gq, tol=tol)
+
+        if isinstance(gold_primary, Quantity) and _matches_qty(gold_primary):
+            return True
+        if not disable_exe_ans_fallback and isinstance(gold_exe, Quantity):
+            return _matches_qty(gold_exe)
+        return False
+
+    return _check_one(strict), _check_one(semantic)

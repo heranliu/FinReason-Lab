@@ -443,8 +443,8 @@ def run_sft(
                 labels = batch["labels"].to(device)
 
                 if config.use_kd:
-                    teacher_logits = teacher_forward_logits(model, input_ids=input_ids, attention_mask=attention_mask)
                     with torch.amp.autocast("cuda", dtype=torch_dtype, enabled=(use_fp16_amp or use_bf16_amp)):
+                        teacher_logits = teacher_forward_logits(model, input_ids=input_ids, attention_mask=attention_mask)
                         student_out = model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
                         loss_out = self_distillation_loss(
                             student_logits=student_out.logits,
@@ -458,12 +458,14 @@ def run_sft(
                     ce_val = float(loss_out.ce_loss.detach().item())
                     kd_val = float(loss_out.kd_loss.detach().item())
                     valid_toks = loss_out.num_valid_tokens
+                    del teacher_logits, student_out, loss_out
                 else:
                     with torch.amp.autocast("cuda", dtype=torch_dtype, enabled=(use_fp16_amp or use_bf16_amp)):
                         student_out = model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
                         loss, valid_toks = masked_cross_entropy(student_out.logits, labels)
                     ce_val = float(loss.detach().item())
                     kd_val = 0.0
+                    del student_out
 
                 is_last_batch = batch_idx == (num_batches - 1)
                 micro_in_step += 1

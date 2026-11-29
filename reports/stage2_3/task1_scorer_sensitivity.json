@@ -1,0 +1,280 @@
+{
+  "models": {
+    "E00_zeroshot": {
+      "n_total": 200,
+      "ablations": {
+        "primary_frozen": {
+          "strict_acc": 0.545,
+          "semantic_acc": 0.555,
+          "n_strict_correct": 109,
+          "n_semantic_correct": 111,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "require_currency_match": {
+          "strict_acc": 0.545,
+          "semantic_acc": 0.555,
+          "n_strict_correct": 109,
+          "n_semantic_correct": 111,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "require_explicit_scale_match": {
+          "strict_acc": 0.545,
+          "semantic_acc": 0.555,
+          "n_strict_correct": 109,
+          "n_semantic_correct": 111,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "strict_pp_vs_ratio": {
+          "strict_acc": 0.545,
+          "semantic_acc": 0.555,
+          "n_strict_correct": 109,
+          "n_semantic_correct": 111,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "disable_exe_ans_fallback": {
+          "strict_acc": 0.51,
+          "semantic_acc": 0.52,
+          "n_strict_correct": 102,
+          "n_semantic_correct": 104,
+          "flipped_vs_primary_count": 7,
+          "flipped_sample_ids": [
+            "ABMD/2004/page_26.pdf-2",
+            "INTC/2013/page_33.pdf-2",
+            "L/2015/page_59.pdf-1",
+            "LKQ/2010/page_84.pdf-1",
+            "UNP/2014/page_35.pdf-3",
+            "UNP/2014/page_35.pdf-4",
+            "UNP/2014/page_75.pdf-3"
+          ]
+        },
+        "tight_tol_1e-3": {
+          "strict_acc": 0.46,
+          "semantic_acc": 0.47,
+          "n_strict_correct": 92,
+          "n_semantic_correct": 94,
+          "flipped_vs_primary_count": 17,
+          "flipped_sample_ids": [
+            "ABMD/2004/page_26.pdf-2",
+            "AES/2001/page_44.pdf-2",
+            "AWK/2013/page_132.pdf-2",
+            "ETR/2008/page_249.pdf-1",
+            "ETR/2008/page_377.pdf-3",
+            "EW/2016/page_94.pdf-3",
+            "FBHS/2017/page_23.pdf-2",
+            "FIS/2007/page_94.pdf-3",
+            "INTC/2013/page_33.pdf-2",
+            "PM/2015/page_127.pdf-2"
+          ]
+        },
+        "strictest_combined": {
+          "strict_acc": 0.345,
+          "semantic_acc": 0.355,
+          "n_strict_correct": 69,
+          "n_semantic_correct": 71,
+          "flipped_vs_primary_count": 40,
+          "flipped_sample_ids": [
+            "AAL/2013/page_15.pdf-4",
+            "ABMD/2004/page_26.pdf-2",
+            "AES/2001/page_44.pdf-2",
+            "AMAT/2014/page_35.pdf-1",
+            "AON/2010/page_115.pdf-4",
+            "AWK/2013/page_132.pdf-2",
+            "BLK/2012/page_37.pdf-2",
+            "BLK/2017/page_122.pdf-1",
+            "C/2008/page_102.pdf-1",
+            "C/2010/page_223.pdf-1"
+          ]
+        }
+      }
+    },
+    "E01_d1_ep2p0": {
+      "n_total": 200,
+      "ablations": {
+        "primary_frozen": {
+          "strict_acc": 0.305,
+          "semantic_acc": 0.305,
+          "n_strict_correct": 61,
+          "n_semantic_correct": 61,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "require_currency_match": {
+          "strict_acc": 0.305,
+          "semantic_acc": 0.305,
+          "n_strict_correct": 61,
+          "n_semantic_correct": 61,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "require_explicit_scale_match": {
+          "strict_acc": 0.305,
+          "semantic_acc": 0.305,
+          "n_strict_correct": 61,
+          "n_semantic_correct": 61,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "strict_pp_vs_ratio": {
+          "strict_acc": 0.305,
+          "semantic_acc": 0.305,
+          "n_strict_correct": 61,
+          "n_semantic_correct": 61,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "disable_exe_ans_fallback": {
+          "strict_acc": 0.28,
+          "semantic_acc": 0.28,
+          "n_strict_correct": 56,
+          "n_semantic_correct": 56,
+          "flipped_vs_primary_count": 5,
+          "flipped_sample_ids": [
+            "ETFC/2011/page_82.pdf-2",
+            "FIS/2007/page_94.pdf-1",
+            "GS/2017/page_106.pdf-2",
+            "JPM/2007/page_147.pdf-2",
+            "UNP/2008/page_79.pdf-3"
+          ]
+        },
+        "tight_tol_1e-3": {
+          "strict_acc": 0.205,
+          "semantic_acc": 0.205,
+          "n_strict_correct": 41,
+          "n_semantic_correct": 41,
+          "flipped_vs_primary_count": 20,
+          "flipped_sample_ids": [
+            "ABMD/2007/page_52.pdf-4",
+            "AON/2011/page_134.pdf-2",
+            "BDX/2018/page_82.pdf-3",
+            "C/2010/page_223.pdf-1",
+            "CAG/2008/page_75.pdf-2",
+            "DVN/2014/page_85.pdf-1",
+            "ETFC/2011/page_82.pdf-2",
+            "ETR/2017/page_26.pdf-2",
+            "FIS/2007/page_94.pdf-1",
+            "GS/2016/page_77.pdf-1"
+          ]
+        },
+        "strictest_combined": {
+          "strict_acc": 0.205,
+          "semantic_acc": 0.205,
+          "n_strict_correct": 41,
+          "n_semantic_correct": 41,
+          "flipped_vs_primary_count": 20,
+          "flipped_sample_ids": [
+            "ABMD/2007/page_52.pdf-4",
+            "AON/2011/page_134.pdf-2",
+            "BDX/2018/page_82.pdf-3",
+            "C/2010/page_223.pdf-1",
+            "CAG/2008/page_75.pdf-2",
+            "DVN/2014/page_85.pdf-1",
+            "ETFC/2011/page_82.pdf-2",
+            "ETR/2017/page_26.pdf-2",
+            "FIS/2007/page_94.pdf-1",
+            "GS/2016/page_77.pdf-1"
+          ]
+        }
+      }
+    },
+    "E02_d2_ep2p0": {
+      "n_total": 200,
+      "ablations": {
+        "primary_frozen": {
+          "strict_acc": 0.65,
+          "semantic_acc": 0.65,
+          "n_strict_correct": 130,
+          "n_semantic_correct": 130,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "require_currency_match": {
+          "strict_acc": 0.65,
+          "semantic_acc": 0.65,
+          "n_strict_correct": 130,
+          "n_semantic_correct": 130,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "require_explicit_scale_match": {
+          "strict_acc": 0.65,
+          "semantic_acc": 0.65,
+          "n_strict_correct": 130,
+          "n_semantic_correct": 130,
+          "flipped_vs_primary_count": 0,
+          "flipped_sample_ids": []
+        },
+        "strict_pp_vs_ratio": {
+          "strict_acc": 0.635,
+          "semantic_acc": 0.635,
+          "n_strict_correct": 127,
+          "n_semantic_correct": 127,
+          "flipped_vs_primary_count": 3,
+          "flipped_sample_ids": [
+            "EW/2016/page_79.pdf-2",
+            "PNC/2013/page_207.pdf-1",
+            "STT/2009/page_73.pdf-2"
+          ]
+        },
+        "disable_exe_ans_fallback": {
+          "strict_acc": 0.61,
+          "semantic_acc": 0.61,
+          "n_strict_correct": 122,
+          "n_semantic_correct": 122,
+          "flipped_vs_primary_count": 8,
+          "flipped_sample_ids": [
+            "AMT/2010/page_34.pdf-1",
+            "ETFC/2011/page_82.pdf-2",
+            "LKQ/2010/page_84.pdf-1",
+            "LLY/2018/page_63.pdf-1",
+            "UNP/2008/page_79.pdf-3",
+            "UNP/2014/page_35.pdf-3",
+            "UNP/2014/page_35.pdf-4",
+            "UNP/2014/page_75.pdf-3"
+          ]
+        },
+        "tight_tol_1e-3": {
+          "strict_acc": 0.48,
+          "semantic_acc": 0.48,
+          "n_strict_correct": 96,
+          "n_semantic_correct": 96,
+          "flipped_vs_primary_count": 34,
+          "flipped_sample_ids": [
+            "ABMD/2009/page_56.pdf-2",
+            "AES/2015/page_117.pdf-1",
+            "AMT/2010/page_34.pdf-1",
+            "AMT/2010/page_34.pdf-4",
+            "BLK/2012/page_160.pdf-1",
+            "CAT/2017/page_85.pdf-2",
+            "CME/2012/page_70.pdf-2",
+            "DRE/2009/page_72.pdf-1",
+            "DVN/2014/page_85.pdf-1",
+            "ETFC/2011/page_82.pdf-2"
+          ]
+        },
+        "strictest_combined": {
+          "strict_acc": 0.455,
+          "semantic_acc": 0.455,
+          "n_strict_correct": 91,
+          "n_semantic_correct": 91,
+          "flipped_vs_primary_count": 39,
+          "flipped_sample_ids": [
+            "ABMD/2009/page_56.pdf-2",
+            "AES/2015/page_117.pdf-1",
+            "AMT/2010/page_34.pdf-1",
+            "AMT/2010/page_34.pdf-4",
+            "AON/2011/page_134.pdf-2",
+            "BLK/2012/page_160.pdf-1",
+            "CAT/2017/page_85.pdf-2",
+            "CME/2012/page_70.pdf-2",
+            "DRE/2009/page_72.pdf-1",
+            "DVN/2014/page_85.pdf-1"
+          ]
+        }
+      }
+    }
+  }
+}

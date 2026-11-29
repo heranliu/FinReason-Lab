@@ -164,3 +164,67 @@ def paired_bootstrap_ci(
         "gain_rate_G": _summarize(valid_g),
         "retention_rate_R": _summarize(valid_r),
     }
+
+
+def stratified_paired_bootstrap_ci(
+    baseline_correct: Sequence[bool | int],
+    trained_correct: Sequence[bool | int],
+    strata_ids: Sequence[str],
+    n_resamples: int = 10000,
+    seed: int = 42,
+    alpha: float = 0.05,
+) -> dict[str, dict[str, float | None]]:
+    """Stratified paired bootstrap resampling items independently within each stratum.
+
+    Avoids the degenerate CIs produced by cluster-resampling when there are very few strata
+    (e.g. FINESSE-30 with 5 subsets x 6 items).
+    """
+    n = len(baseline_correct)
+    if len(trained_correct) != n or len(strata_ids) != n:
+        raise ValueError("Input sequence length mismatch")
+    if n == 0:
+        raise ValueError("Cannot bootstrap empty inputs")
+
+    c0 = np.asarray([1 if x else 0 for x in baseline_correct], dtype=np.int64)
+    c1 = np.asarray([1 if x else 0 for x in trained_correct], dtype=np.int64)
+    strata: dict[str, list[int]] = {}
+    for idx, sid in enumerate(strata_ids):
+        strata.setdefault(str(sid), []).append(idx)
+
+    rng = np.random.default_rng(seed)
+    sampled_cols = []
+    for idxs in strata.values():
+        arr = np.asarray(idxs, dtype=np.int64)
+        picks = rng.integers(0, len(arr), size=(n_resamples, len(arr)))
+        sampled_cols.append(arr[picks])
+    idx_matrix = np.concatenate(sampled_cols, axis=1)
+
+    s0 = c0[idx_matrix]
+    s1 = c1[idx_matrix]
+    deltas = (s1.mean(axis=1) - s0.mean(axis=1)).astype(np.float64)
+    n11_arr = ((s0 == 1) & (s1 == 1)).sum(axis=1)
+    n10_arr = ((s0 == 1) & (s1 == 0)).sum(axis=1)
+    n01_arr = ((s0 == 0) & (s1 == 1)).sum(axis=1)
+    n00_arr = ((s0 == 0) & (s1 == 0)).sum(axis=1)
+
+    lo_q = 100.0 * (alpha / 2.0)
+    hi_q = 100.0 * (1.0 - alpha / 2.0)
+    r_denom = n11_arr + n10_arr
+    g_denom = n01_arr + n00_arr
+    valid_r = n11_arr[r_denom > 0] / r_denom[r_denom > 0]
+    valid_g = n01_arr[g_denom > 0] / g_denom[g_denom > 0]
+
+    def _summarize(arr: np.ndarray) -> dict[str, float | None]:
+        if arr.size == 0:
+            return {"mean": None, "ci_low": None, "ci_high": None}
+        return {
+            "mean": float(arr.mean()),
+            "ci_low": float(np.percentile(arr, lo_q)),
+            "ci_high": float(np.percentile(arr, hi_q)),
+        }
+
+    return {
+        "delta_acc": _summarize(deltas),
+        "gain_rate_G": _summarize(valid_g),
+        "retention_rate_R": _summarize(valid_r),
+    }

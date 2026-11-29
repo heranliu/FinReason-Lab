@@ -67,9 +67,11 @@ def _render_prompts(
     records: list[dict[str, Any]],
     enable_thinking: bool,
     fewshot_exemplars: list[dict[str, str]] | None = None,
+    system_prompt_override: str | None = None,
 ) -> list[str]:
     prompts: list[str] = []
-    prefix_msgs: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    sys_prompt = SYSTEM_PROMPT if system_prompt_override is None else system_prompt_override
+    prefix_msgs: list[dict[str, str]] = [{"role": "system", "content": sys_prompt}] if sys_prompt else []
     if fewshot_exemplars:
         for ex in fewshot_exemplars:
             prefix_msgs.append({"role": "user", "content": ex["prompt"]})
@@ -85,6 +87,31 @@ def _render_prompts(
         )
         prompts.append(p)
     return prompts
+
+
+def inspect_thinking_boundaries(raw_output: str, truncated: bool) -> dict[str, Any]:
+    """Classify `<think>...</think>` boundaries and answer placement for mechanism diagnosis."""
+    text = str(raw_output or "")
+    has_open = "<think>" in text
+    has_close = "</think>" in text
+    has_answer = "<answer>" in text.lower() and "</answer>" in text.lower()
+    if has_close:
+        after = text.split("</think>", 1)[1]
+        before = text.split("</think>", 1)[0]
+        answer_after_think = "<answer>" in after.lower()
+        answer_only_inside_think = (not answer_after_think) and ("<answer>" in before.lower())
+        truncated_inside_think = False
+    else:
+        answer_after_think = (not has_open) and has_answer
+        answer_only_inside_think = has_open and has_answer
+        truncated_inside_think = bool(truncated and (has_open or not has_answer))
+    return {
+        "has_think_open": has_open,
+        "has_think_close": has_close,
+        "truncated_inside_think": truncated_inside_think,
+        "answer_after_think": answer_after_think,
+        "answer_only_inside_think": answer_only_inside_think,
+    }
 
 
 def _score_record(task_type: str, raw_output: str, rec: dict[str, Any]):
@@ -168,6 +195,7 @@ def _run_generative_eval_hf(
     dataset_revision: str = "stage0",
     merge_adapter: bool = False,
     resume: bool = True,
+    system_prompt_override: str | None = None,
 ) -> dict[str, Any]:
     enforce_split_guard(split_name, allow_confirmatory_test, frozen_config_hash)
     records = load_jsonl(manifest_path)
@@ -185,7 +213,13 @@ def _run_generative_eval_hf(
             w = adapter_dir / "adapter_model.bin"
         adapter_hash = sha256_file(w) if w.exists() else "adapter_present"
 
-    prompts = _render_prompts(tokenizer, records, enable_thinking=enable_thinking, fewshot_exemplars=fewshot_exemplars)
+    prompts = _render_prompts(
+        tokenizer,
+        records,
+        enable_thinking=enable_thinking,
+        fewshot_exemplars=fewshot_exemplars,
+        system_prompt_override=system_prompt_override,
+    )
     gen_cfg = {
         "max_new_tokens": max_new_tokens,
         "do_sample": do_sample,

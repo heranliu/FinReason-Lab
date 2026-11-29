@@ -1,5 +1,5 @@
-# Draft Stage 2 Config — E03 Low Learning Rate SFT (1/2 main LR)
-status: draft_pending_g0_freeze
+# Frozen Stage 2 Config — E03 Low Learning Rate SFT (lr=2.5e-5, aligned with E02)
+status: frozen_stage2_e03
 stage: stage2
 experiment_id: E03
 run_name: stage2_e03_d2_lowlr_seed42
@@ -8,7 +8,7 @@ model:
   name_or_path: Qwen/Qwen3-1.7B
   revision: 70d244cc86ccca08cf5af4e1e306ecf908b1ad5e
   enable_thinking: false
-  dtype: auto
+  dtype: fp16
 
 manifest_path: data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl
 output_dir: experiments/stage2_e03_d2_lowlr_seed42
@@ -17,21 +17,42 @@ lora:
   r: 16
   alpha: 32
   dropout: 0.0
-  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
 
 training:
   seed: 42
   learning_rate: 2.5e-5
-  num_epochs: 1
+  num_epochs: 2
   max_seq_len: 2048
-  micro_batch_size: 2
-  grad_accum_steps: 4
+  micro_batch_size: 1
+  grad_accum_steps: 8
   warmup_ratio: 0.05
   weight_decay: 0.0
   max_grad_norm: 1.0
-  save_checkpoint_fractions: [0.5, 1.0]
+  lr_scheduler_type: cosine
+  loss_reduction_policy: per_sample_mean_over_window
+  save_checkpoint_epochs:
+    - 0.5
+    - 1.0
+    - 1.5
+    - 2.0
 
 distillation:
   kd_weight: 0.0
   temperature: 1.0
-  chunk_size: 512
+  chunk_size: 128
+
+evaluation:
+  max_new_tokens_non_thinking: 512
+  max_new_tokens_thinking: 1024
+  do_sample: false
+  batch_size: 8
+  merge_adapter_for_hf_eval: true
+  answer_tolerance: 1.0e-2

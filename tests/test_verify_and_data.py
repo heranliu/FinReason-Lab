@@ -201,3 +201,86 @@ def test_dual_strict_and_semantic_extraction_cases() -> None:
     amb_box = extract_semantic_answer("Either \\boxed{10} or \\boxed{20}")
     assert amb_box.status == "ambiguous"
 
+
+def test_verify_generated_dsl_trace_and_ablation() -> None:
+    from finreason_lab.verify import compare_answers_strict_ablation, verify_generated_dsl_trace
+
+    # 1. ETFC/2011/page_82.pdf-2 exact Stage 1 observation: 1751.2 / 1934.2 = 0.905387, NOT 0.899966
+    etfc = verify_generated_dsl_trace(
+        raw_output="Step 0: divide(1751.2, 1934.2) = 0.899966\n<answer>90%</answer>",
+        table=None,
+        prompt_text="Numerator 1751.2 and denominator 1934.2.",
+        gold_answer="91%",
+        gold_exe_ans=0.90539,
+    )
+    assert etfc["program_parsed"] is True
+    assert etfc["execution_ok"] is True
+    assert etfc["all_steps_accurate"] is False
+    assert etfc["step_accuracy"] == pytest.approx(0.0)
+    assert etfc["execution_correct"] is True
+    assert etfc["operands_grounded_in_input"] is True
+    assert etfc["final_strict_correct"] is True
+    assert etfc["right_answer_wrong_reasoning"] is True
+
+    # 2. HUM/2017/page_133.pdf-3: 170 / 1.14 = 149.1228, NOT 148.148
+    hum = verify_generated_dsl_trace(
+        raw_output="Step 0: divide(170, 1.14) = 148.148\n<answer>148.15</answer>",
+        table=None,
+        prompt_text="170 and 1.14",
+        gold_answer="149",
+        gold_exe_ans=149.12281,
+    )
+    assert hum["program_parsed"] is True
+    assert hum["all_steps_accurate"] is False
+    assert hum["right_answer_wrong_reasoning"] is True
+
+    # 3. Clean faithful trace + ungrounded operand + unparseable non-DSL
+    clean = verify_generated_dsl_trace(
+        raw_output="Step 0: divide(1751.2, 1934.2) = 0.905387\n<answer>90.54%</answer>",
+        table=None,
+        prompt_text="1751.2 and 1934.2",
+        gold_answer="91%",
+        gold_exe_ans=0.90539,
+    )
+    assert clean["program_parsed"] and clean["all_steps_accurate"] and clean["execution_correct"]
+    assert clean["answer_program_consistent"] and not clean["right_answer_wrong_reasoning"]
+
+    ungrounded = verify_generated_dsl_trace(
+        raw_output="Step 0: add(9999, 1) = 10000\n<answer>10000</answer>",
+        table=None,
+        prompt_text="Assets were 500 and liabilities were 200.",
+        gold_answer="10000",
+        gold_exe_ans=10000.0,
+    )
+    assert ungrounded["operands_grounded_in_input"] is False
+    assert "9999" in ungrounded["ungrounded_operands"]
+
+    non_dsl = verify_generated_dsl_trace(
+        raw_output="The answer is clearly <answer>42</answer>",
+        table=None,
+        prompt_text="Compute something.",
+        gold_answer="42",
+        gold_exe_ans=42.0,
+    )
+    assert non_dsl["program_parsed"] is False
+    assert non_dsl["error"] == "no_dsl_step_lines"
+
+    # 4. Scorer sensitivity ablations
+    s_base, sem_base = compare_answers_strict_ablation("<answer>47.9</answer>", "$ 47.9 million", 47.9)
+    assert s_base and sem_base
+    s_curr, _ = compare_answers_strict_ablation(
+        "<answer>€ 47.9</answer>", "$ 47.9 million", 47.9, require_currency_match=True
+    )
+    assert not s_curr
+    s_scale, _ = compare_answers_strict_ablation(
+        "<answer>47.9</answer>", "$ 47.9 million", 47.9, require_explicit_scale_match=True
+    )
+    assert not s_scale
+    s_pp, _ = compare_answers_strict_ablation("<answer>0.25</answer>", "25%", 0.25, strict_pp_vs_ratio=True)
+    assert not s_pp
+    s_no_exe, _ = compare_answers_strict_ablation("<answer>47.9</answer>", "40.0", 47.9, disable_exe_ans_fallback=True)
+    assert not s_no_exe
+    s_with_exe, _ = compare_answers_strict_ablation("<answer>47.9</answer>", "40.0", 47.9, disable_exe_ans_fallback=False)
+    assert s_with_exe
+
+

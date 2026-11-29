@@ -1,0 +1,659 @@
+{
+  "caveats": {
+    "single_seed_exploratory": "All Stage 1 metrics derive from a single seed (seed=42) on small dev/val subsets; p-values and CIs reflect item-level sampling variability within that seed and do not quantify training-seed variance.",
+    "finesse_30_5x6_bootstrap": "FINESSE-30 contains 5 categories x 6 items = 30 total. Resampling among only 5 clusters collapses bootstrap variance when subset deltas are uniform (producing a misleading [0, 0] CI for E02 vs E00). Stratified item-level paired bootstrap + McNemar exact test avoids this artifact, while remaining underpowered at n=30.",
+    "mmlu_loglik_caveat": "MMLU-50 is evaluated via 5-shot MC log-likelihood (`evaluate_mc_loglik_hf`), NOT free-form generation. Zero delta on MMLU log-likelihood indicates static factual log-odds ranking did not shift cleanly on those 50 items; it does NOT prove zero catastrophic forgetting across general knowledge or generative reasoning.",
+    "d1_vs_d2_supervised_token_mismatch": "D1 and D2 share the exact same 1,000 FinQA examples, but D1 supervises only the answer span whereas D2 supervises full step-by-step DSL traces + answer, resulting in ~6.8x more supervised tokens per epoch."
+  },
+  "d1_vs_d2_training_comparison": {
+    "e01_d1": {
+      "supervised_tokens_per_epoch": 10583,
+      "non_pad_tokens_per_epoch": 228139,
+      "lora_delta_norm_after": 2.465889608806934,
+      "final_ce_loss": 0.3623917850200087,
+      "eval_metric_source": null
+    },
+    "e02_d2": {
+      "supervised_tokens_per_epoch": 72123,
+      "non_pad_tokens_per_epoch": 289679,
+      "lora_delta_norm_after": 3.900426580791522,
+      "final_ce_loss": 0.06727798105566762,
+      "eval_metric_source": null
+    }
+  },
+  "paired_comparisons": {
+    "E01_vs_E02_FinQA_200_semantic": {
+      "name": "E01_ep2 -> E02_ep2 (FinQA-200 semantic)",
+      "n_paired": 200,
+      "metric": "semantic_correct",
+      "matrix": {
+        "n11": 57,
+        "n10": 4,
+        "n01": 73,
+        "n00": 66,
+        "baseline_acc": 0.305,
+        "trained_acc": 0.65,
+        "delta_acc": 0.345,
+        "gain_rate_G": 0.5251798561151079,
+        "retention_rate_R": 0.9344262295081968,
+        "degradation_rate_F": 0.06557377049180324
+      },
+      "mcnemar": {
+        "n10": 4,
+        "n01": 73,
+        "discordant": 77,
+        "p_value": 1.891833529313699e-17
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 0.3452625,
+          "ci_low": 0.27499999999999997,
+          "ci_high": 0.41999999999999993
+        },
+        "gain_rate_G": {
+          "mean": 0.5254193125165201,
+          "ci_low": 0.4420289855072464,
+          "ci_high": 0.6102941176470589
+        },
+        "retention_rate_R": {
+          "mean": 0.9348866497538016,
+          "ci_low": 0.8656716417910447,
+          "ci_high": 0.9850746268656716
+        }
+      },
+      "doc_clustered_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 0.34482699482214285,
+          "ci_low": 0.2696078431372549,
+          "ci_high": 0.41919191919191917
+        },
+        "gain_rate_G": {
+          "mean": 0.5247102074515797,
+          "ci_low": 0.43970825274016767,
+          "ci_high": 0.608
+        },
+        "retention_rate_R": {
+          "mean": 0.934461857230219,
+          "ci_low": 0.864406779661017,
+          "ci_high": 0.9848484848484849
+        }
+      }
+    },
+    "E01_vs_E02_GSM8K_150_semantic": {
+      "name": "E01_ep2 -> E02_ep2 (GSM8K-150 semantic)",
+      "n_paired": 150,
+      "metric": "semantic_correct",
+      "matrix": {
+        "n11": 11,
+        "n10": 11,
+        "n01": 32,
+        "n00": 96,
+        "baseline_acc": 0.14666666666666667,
+        "trained_acc": 0.2866666666666667,
+        "delta_acc": 0.14,
+        "gain_rate_G": 0.25,
+        "retention_rate_R": 0.5,
+        "degradation_rate_F": 0.5
+      },
+      "mcnemar": {
+        "n10": 11,
+        "n01": 32,
+        "discordant": 43,
+        "p_value": 0.001913961001264397
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 0.13973066666666667,
+          "ci_low": 0.05999999999999997,
+          "ci_high": 0.22000000000000003
+        },
+        "gain_rate_G": {
+          "mean": 0.24987094902343432,
+          "ci_low": 0.17645882352941178,
+          "ci_high": 0.328
+        },
+        "retention_rate_R": {
+          "mean": 0.5004475722122613,
+          "ci_low": 0.2857142857142857,
+          "ci_high": 0.7142857142857143
+        }
+      }
+    },
+    "E01_vs_E02_FinQA_50_thinking_semantic": {
+      "name": "E01_ep2 -> E02_ep2 (FinQA-50 Thinking semantic)",
+      "n_paired": 50,
+      "metric": "semantic_correct",
+      "matrix": {
+        "n11": 12,
+        "n10": 6,
+        "n01": 3,
+        "n00": 29,
+        "baseline_acc": 0.36,
+        "trained_acc": 0.3,
+        "delta_acc": -0.06,
+        "gain_rate_G": 0.09375,
+        "retention_rate_R": 0.6666666666666666,
+        "degradation_rate_F": 0.33333333333333337
+      },
+      "mcnemar": {
+        "n10": 6,
+        "n01": 3,
+        "discordant": 9,
+        "p_value": 0.5078125
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": -0.059766,
+          "ci_low": -0.18,
+          "ci_high": 0.06
+        },
+        "gain_rate_G": {
+          "mean": 0.0947759749109139,
+          "ci_low": 0.0,
+          "ci_high": 0.20689655172413793
+        },
+        "retention_rate_R": {
+          "mean": 0.6656489432484682,
+          "ci_low": 0.42857142857142855,
+          "ci_high": 0.8823529411764706
+        }
+      },
+      "doc_clustered_bootstrap_10k": {
+        "delta_acc": {
+          "mean": -0.059891273105043275,
+          "ci_low": -0.16326530612244897,
+          "ci_high": 0.04081632653061224
+        },
+        "gain_rate_G": {
+          "mean": 0.09455222884665378,
+          "ci_low": 0.0,
+          "ci_high": 0.20833333333333334
+        },
+        "retention_rate_R": {
+          "mean": 0.6668838845411228,
+          "ci_low": 0.4375,
+          "ci_high": 0.875
+        }
+      }
+    },
+    "E01_vs_E02_GSM8K_30_thinking_semantic": {
+      "name": "E01_ep2 -> E02_ep2 (GSM8K-30 Thinking semantic)",
+      "n_paired": 30,
+      "metric": "semantic_correct",
+      "matrix": {
+        "n11": 11,
+        "n10": 5,
+        "n01": 11,
+        "n00": 3,
+        "baseline_acc": 0.5333333333333333,
+        "trained_acc": 0.7333333333333333,
+        "delta_acc": 0.2,
+        "gain_rate_G": 0.7857142857142857,
+        "retention_rate_R": 0.6875,
+        "degradation_rate_F": 0.3125
+      },
+      "mcnemar": {
+        "n10": 5,
+        "n01": 11,
+        "discordant": 16,
+        "p_value": 0.210113525390625
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 0.19856,
+          "ci_low": -0.06666666666666665,
+          "ci_high": 0.4333333333333334
+        },
+        "gain_rate_G": {
+          "mean": 0.7851831987532069,
+          "ci_low": 0.5384615384615384,
+          "ci_high": 1.0
+        },
+        "retention_rate_R": {
+          "mean": 0.6873999734214201,
+          "ci_low": 0.4375,
+          "ci_high": 0.9
+        }
+      }
+    },
+    "E01_vs_E02_FINESSE_30_semantic": {
+      "name": "E01_ep2 -> E02_ep2 (FINESSE-30 semantic, 5x6)",
+      "n_paired": 30,
+      "metric": "semantic_correct",
+      "matrix": {
+        "n11": 2,
+        "n10": 0,
+        "n01": 8,
+        "n00": 20,
+        "baseline_acc": 0.06666666666666667,
+        "trained_acc": 0.3333333333333333,
+        "delta_acc": 0.26666666666666666,
+        "gain_rate_G": 0.2857142857142857,
+        "retention_rate_R": 1.0,
+        "degradation_rate_F": 0.0
+      },
+      "mcnemar": {
+        "n10": 0,
+        "n01": 8,
+        "discordant": 8,
+        "p_value": 0.0078125
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 0.26604333333333335,
+          "ci_low": 0.1333333333333333,
+          "ci_high": 0.43333333333333335
+        },
+        "gain_rate_G": {
+          "mean": 0.28487267740483185,
+          "ci_low": 0.13333333333333333,
+          "ci_high": 0.4482758620689655
+        },
+        "retention_rate_R": {
+          "mean": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0
+        }
+      },
+      "stratified_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 0.2670633333333333,
+          "ci_low": 0.13333333333333333,
+          "ci_high": 0.4
+        },
+        "gain_rate_G": {
+          "mean": 0.28665621827556087,
+          "ci_low": 0.13793103448275862,
+          "ci_high": 0.4444444444444444
+        },
+        "retention_rate_R": {
+          "mean": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0
+        }
+      },
+      "few_cluster_degenerate_check_10k": {
+        "delta_acc": {
+          "mean": 0.26677,
+          "ci_low": 0.1,
+          "ci_high": 0.43333333333333335
+        },
+        "gain_rate_G": {
+          "mean": 0.28344266026693615,
+          "ci_low": 0.1111111111111111,
+          "ci_high": 0.4482758620689655
+        },
+        "retention_rate_R": {
+          "mean": 1.0,
+          "ci_low": 1.0,
+          "ci_high": 1.0
+        }
+      }
+    },
+    "E01_vs_E02_MMLU_50_loglik": {
+      "name": "E01_ep2 -> E02_ep2 (MMLU-50 log-lik)",
+      "n_paired": 50,
+      "metric": "correct",
+      "matrix": {
+        "n11": 31,
+        "n10": 3,
+        "n01": 2,
+        "n00": 14,
+        "baseline_acc": 0.68,
+        "trained_acc": 0.66,
+        "delta_acc": -0.02,
+        "gain_rate_G": 0.125,
+        "retention_rate_R": 0.9117647058823529,
+        "degradation_rate_F": 0.08823529411764708
+      },
+      "mcnemar": {
+        "n10": 3,
+        "n01": 2,
+        "discordant": 5,
+        "p_value": 1.0
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": -0.020024,
+          "ci_low": -0.10000000000000009,
+          "ci_high": 0.06000000000000005
+        },
+        "gain_rate_G": {
+          "mean": 0.12488336616169109,
+          "ci_low": 0.0,
+          "ci_high": 0.3125
+        },
+        "retention_rate_R": {
+          "mean": 0.9115423616745931,
+          "ci_low": 0.8055555555555556,
+          "ci_high": 1.0
+        }
+      }
+    },
+    "E00_vs_E02_GSM8K_30_thinking_semantic": {
+      "name": "E00 -> E02_ep2 (GSM8K-30 Thinking semantic)",
+      "n_paired": 30,
+      "metric": "semantic_correct",
+      "matrix": {
+        "n11": 20,
+        "n10": 6,
+        "n01": 2,
+        "n00": 2,
+        "baseline_acc": 0.8666666666666667,
+        "trained_acc": 0.7333333333333333,
+        "delta_acc": -0.13333333333333333,
+        "gain_rate_G": 0.5,
+        "retention_rate_R": 0.7692307692307693,
+        "degradation_rate_F": 0.23076923076923073
+      },
+      "mcnemar": {
+        "n10": 6,
+        "n01": 2,
+        "discordant": 8,
+        "p_value": 0.2890625
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": -0.13360666666666668,
+          "ci_low": -0.30000000000000004,
+          "ci_high": 0.033333333333333326
+        },
+        "gain_rate_G": {
+          "mean": 0.5025141674048225,
+          "ci_low": 0.0,
+          "ci_high": 1.0
+        },
+        "retention_rate_R": {
+          "mean": 0.7690285420183199,
+          "ci_low": 0.6,
+          "ci_high": 0.9230769230769231
+        }
+      }
+    },
+    "E00_vs_E02_FinQA_50_thinking_semantic": {
+      "name": "E00 -> E02_ep2 (FinQA-50 Thinking semantic)",
+      "n_paired": 50,
+      "metric": "semantic_correct",
+      "matrix": {
+        "n11": 8,
+        "n10": 5,
+        "n01": 7,
+        "n00": 30,
+        "baseline_acc": 0.26,
+        "trained_acc": 0.3,
+        "delta_acc": 0.04,
+        "gain_rate_G": 0.1891891891891892,
+        "retention_rate_R": 0.6153846153846154,
+        "degradation_rate_F": 0.3846153846153846
+      },
+      "mcnemar": {
+        "n10": 5,
+        "n01": 7,
+        "discordant": 12,
+        "p_value": 0.7744140625
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 0.040004,
+          "ci_low": -0.09999999999999998,
+          "ci_high": 0.18
+        },
+        "gain_rate_G": {
+          "mean": 0.18918161694302377,
+          "ci_low": 0.07138704318936881,
+          "ci_high": 0.32432432432432434
+        },
+        "retention_rate_R": {
+          "mean": 0.6165456232146617,
+          "ci_low": 0.3333333333333333,
+          "ci_high": 0.875
+        }
+      },
+      "doc_clustered_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 0.04025503577011869,
+          "ci_low": -0.1,
+          "ci_high": 0.18
+        },
+        "gain_rate_G": {
+          "mean": 0.1894675405894526,
+          "ci_low": 0.075,
+          "ci_high": 0.32432432432432434
+        },
+        "retention_rate_R": {
+          "mean": 0.6181848833164648,
+          "ci_low": 0.35714285714285715,
+          "ci_high": 0.875
+        }
+      }
+    },
+    "E00_vs_E01_FINESSE_30_semantic": {
+      "name": "E00 -> E01_ep2 (FINESSE-30 semantic, 5x6)",
+      "n_paired": 30,
+      "metric": "semantic_correct",
+      "matrix": {
+        "n11": 2,
+        "n10": 8,
+        "n01": 0,
+        "n00": 20,
+        "baseline_acc": 0.3333333333333333,
+        "trained_acc": 0.06666666666666667,
+        "delta_acc": -0.26666666666666666,
+        "gain_rate_G": 0.0,
+        "retention_rate_R": 0.2,
+        "degradation_rate_F": 0.8
+      },
+      "mcnemar": {
+        "n10": 8,
+        "n01": 0,
+        "discordant": 8,
+        "p_value": 0.0078125
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": -0.2665766666666667,
+          "ci_low": -0.43333333333333335,
+          "ci_high": -0.13333333333333333
+        },
+        "gain_rate_G": {
+          "mean": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0
+        },
+        "retention_rate_R": {
+          "mean": 0.1986012964898878,
+          "ci_low": 0.0,
+          "ci_high": 0.5
+        }
+      },
+      "stratified_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": -0.26702,
+          "ci_low": -0.4,
+          "ci_high": -0.13333333333333333
+        },
+        "gain_rate_G": {
+          "mean": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0
+        },
+        "retention_rate_R": {
+          "mean": 0.19721246347606644,
+          "ci_low": 0.0,
+          "ci_high": 0.4444444444444444
+        }
+      },
+      "few_cluster_degenerate_check_10k": {
+        "delta_acc": {
+          "mean": -0.26677,
+          "ci_low": -0.43333333333333335,
+          "ci_high": -0.1
+        },
+        "gain_rate_G": {
+          "mean": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0
+        },
+        "retention_rate_R": {
+          "mean": 0.21935994727494731,
+          "ci_low": 0.0,
+          "ci_high": 0.5714285714285714
+        }
+      }
+    },
+    "E00_vs_E02_FINESSE_30_semantic": {
+      "name": "E00 -> E02_ep2 (FINESSE-30 semantic, 5x6)",
+      "n_paired": 30,
+      "metric": "semantic_correct",
+      "matrix": {
+        "n11": 7,
+        "n10": 3,
+        "n01": 3,
+        "n00": 17,
+        "baseline_acc": 0.3333333333333333,
+        "trained_acc": 0.3333333333333333,
+        "delta_acc": 0.0,
+        "gain_rate_G": 0.15,
+        "retention_rate_R": 0.7,
+        "degradation_rate_F": 0.30000000000000004
+      },
+      "mcnemar": {
+        "n10": 3,
+        "n01": 3,
+        "discordant": 6,
+        "p_value": 1.0
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": -0.000533333333333333,
+          "ci_low": -0.16666666666666669,
+          "ci_high": 0.16666666666666666
+        },
+        "gain_rate_G": {
+          "mean": 0.14944929569490623,
+          "ci_low": 0.0,
+          "ci_high": 0.3181818181818182
+        },
+        "retention_rate_R": {
+          "mean": 0.6981070824501435,
+          "ci_low": 0.375,
+          "ci_high": 1.0
+        }
+      },
+      "stratified_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 4.333333333333349e-05,
+          "ci_low": -0.16666666666666666,
+          "ci_high": 0.16666666666666669
+        },
+        "gain_rate_G": {
+          "mean": 0.1489205899158463,
+          "ci_low": 0.0,
+          "ci_high": 0.3125
+        },
+        "retention_rate_R": {
+          "mean": 0.7022842014706141,
+          "ci_low": 0.4,
+          "ci_high": 1.0
+        }
+      },
+      "few_cluster_degenerate_check_10k": {
+        "delta_acc": {
+          "mean": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.0
+        },
+        "gain_rate_G": {
+          "mean": 0.15414295282517693,
+          "ci_low": 0.043478260869565216,
+          "ci_high": 0.29411764705882354
+        },
+        "retention_rate_R": {
+          "mean": 0.6973920124320124,
+          "ci_low": 0.4444444444444444,
+          "ci_high": 0.9
+        }
+      }
+    },
+    "E00_vs_E01_MMLU_50_loglik": {
+      "name": "E00 -> E01_ep2 (MMLU-50 log-lik)",
+      "n_paired": 50,
+      "metric": "correct",
+      "matrix": {
+        "n11": 32,
+        "n10": 1,
+        "n01": 2,
+        "n00": 15,
+        "baseline_acc": 0.66,
+        "trained_acc": 0.68,
+        "delta_acc": 0.02,
+        "gain_rate_G": 0.11764705882352941,
+        "retention_rate_R": 0.9696969696969697,
+        "degradation_rate_F": 0.030303030303030276
+      },
+      "mcnemar": {
+        "n10": 1,
+        "n01": 2,
+        "discordant": 3,
+        "p_value": 1.0
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 0.0202,
+          "ci_low": -0.040000000000000036,
+          "ci_high": 0.09999999999999998
+        },
+        "gain_rate_G": {
+          "mean": 0.11782933326939478,
+          "ci_low": 0.0,
+          "ci_high": 0.29411764705882354
+        },
+        "retention_rate_R": {
+          "mean": 0.9696483493890777,
+          "ci_low": 0.9,
+          "ci_high": 1.0
+        }
+      }
+    },
+    "E00_vs_E02_MMLU_50_loglik": {
+      "name": "E00 -> E02_ep2 (MMLU-50 log-lik)",
+      "n_paired": 50,
+      "metric": "correct",
+      "matrix": {
+        "n11": 31,
+        "n10": 2,
+        "n01": 2,
+        "n00": 15,
+        "baseline_acc": 0.66,
+        "trained_acc": 0.66,
+        "delta_acc": 0.0,
+        "gain_rate_G": 0.11764705882352941,
+        "retention_rate_R": 0.9393939393939394,
+        "degradation_rate_F": 0.06060606060606055
+      },
+      "mcnemar": {
+        "n10": 2,
+        "n01": 2,
+        "discordant": 4,
+        "p_value": 1.0
+      },
+      "item_paired_bootstrap_10k": {
+        "delta_acc": {
+          "mean": 0.00017600000000000005,
+          "ci_low": -0.07999999999999996,
+          "ci_high": 0.07999999999999996
+        },
+        "gain_rate_G": {
+          "mean": 0.11734240635283004,
+          "ci_low": 0.0,
+          "ci_high": 0.29411764705882354
+        },
+        "retention_rate_R": {
+          "mean": 0.9394405529013373,
+          "ci_low": 0.8484848484848485,
+          "ci_high": 1.0
+        }
+      }
+    }
+  }
+}

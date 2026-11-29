@@ -1,0 +1,957 @@
+{
+  "checkpoints": {
+    "ep0p5_step62": {
+      "n_total": 200,
+      "n_parsed": 199,
+      "n_unparseable": 1,
+      "unparseable_reasons": {
+        "no_dsl_step_lines": 1
+      },
+      "program_parse_rate": 0.995,
+      "mean_step_accuracy_among_parsed": 0.7571189279731992,
+      "all_steps_accurate_rate_among_parsed": 0.6884422110552764,
+      "all_steps_accurate_rate_overall": 0.685,
+      "execution_accuracy_among_parsed": 0.5979899497487438,
+      "execution_accuracy_overall": 0.595,
+      "answer_program_consistency_among_parsed": 0.9346733668341709,
+      "answer_program_consistency_overall": 0.93,
+      "operands_grounded_rate_among_parsed": 0.9396984924623115,
+      "operands_grounded_rate_overall": 0.935,
+      "final_strict_accuracy": 0.57,
+      "final_semantic_accuracy": 0.57,
+      "n_right_answer_wrong_reasoning": 35,
+      "right_answer_wrong_reasoning_rate_overall": 0.175,
+      "right_answer_wrong_reasoning_rate_among_semantic_correct": 0.30701754385964913,
+      "flagged_examples": {
+        "ETFC/2011/page_82.pdf-2": {
+          "gold_answer": "91%",
+          "gold_exe_ans": 0.90539,
+          "gold_program": "divide(1751.2, 1934.2)",
+          "raw_output": "Reasoning:\nStep 0: divide(1751.2, 1934.2) = 0.89999\nConvert ratio to percentage: 0.89999 * 100% = 89.999% (reference: 90%)\n<answer>90%</answer>",
+          "audit": {
+            "program_parsed": true,
+            "num_steps": 1,
+            "steps_accurate": 0,
+            "step_accuracy": 0.0,
+            "all_steps_accurate": false,
+            "execution_ok": true,
+            "execution_correct": true,
+            "answer_program_consistent": true,
+            "operands_grounded_in_input": true,
+            "ungrounded_operands": [],
+            "final_strict_correct": true,
+            "final_semantic_correct": true,
+            "right_answer_wrong_reasoning": true,
+            "step_details": [
+              {
+                "step_idx": 0,
+                "expr": "divide(1751.2, 1934.2)",
+                "claimed": "0.89999",
+                "true_output": 0.9053872402026678,
+                "step_accurate": false
+              }
+            ],
+            "true_exe_value": 0.9053872402026678,
+            "error": null,
+            "id": "ETFC/2011/page_82.pdf-2"
+          }
+        },
+        "HUM/2017/page_133.pdf-3": {
+          "gold_answer": "149",
+          "gold_exe_ans": 149.12281,
+          "gold_program": "divide(170, 1.14)",
+          "raw_output": "Reasoning:\nStep 0: divide(170, 1.14) = 149.2537\n<answer>149.25</answer>",
+          "audit": {
+            "program_parsed": true,
+            "num_steps": 1,
+            "steps_accurate": 1,
+            "step_accuracy": 1.0,
+            "all_steps_accurate": true,
+            "execution_ok": true,
+            "execution_correct": true,
+            "answer_program_consistent": true,
+            "operands_grounded_in_input": true,
+            "ungrounded_operands": [],
+            "final_strict_correct": true,
+            "final_semantic_correct": true,
+            "right_answer_wrong_reasoning": false,
+            "step_details": [
+              {
+                "step_idx": 0,
+                "expr": "divide(170, 1.14)",
+                "claimed": "149.2537",
+                "true_output": 149.12280701754386,
+                "step_accurate": true
+              }
+            ],
+            "true_exe_value": 149.12280701754386,
+            "error": null,
+            "id": "HUM/2017/page_133.pdf-3"
+          }
+        }
+      },
+      "sample_right_answer_wrong_reasoning": [
+        {
+          "id": "AMT/2010/page_34.pdf-4",
+          "gold_answer": "19.3%",
+          "gold_exe_ans": 0.19245,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.19244851258581228,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(52.11, 43.70) = 8.41\nStep 1: divide(#0, 43.70) = 0.1931\nConvert ratio to percentage: 0.1931 * 100% = 19.31% (reference: 19.3%)\n<answer>19.3%</answer>"
+        },
+        {
+          "id": "FIS/2007/page_94.pdf-1",
+          "gold_answer": "25%",
+          "gold_exe_ans": 0.25321,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.25321436889149446,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(63060, 249038) = 0.25263\nConvert ratio to percentage: 0.25263 * 100% = 25.26% (reference: 25.3%)\n<answer>25.3%</answer>"
+        },
+        {
+          "id": "JPM/2007/page_147.pdf-2",
+          "gold_answer": "98%",
+          "gold_exe_ans": 0.97945,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.9794493216280926,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(19636, 20048) = 0.9806\nConvert ratio to percentage: 0.9806 * 100% = 98.06% (reference: 98%)\n<answer>98%</answer>"
+        },
+        {
+          "id": "HOLX/2015/page_98.pdf-2",
+          "gold_answer": "-3.0%",
+          "gold_exe_ans": -0.03024,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": -0.03023872679045087,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(365.6, 377.0) = -11.4\nStep 1: divide(#0, 377.0) = -0.03003\nConvert ratio to percentage: -0.03003 * 100% = -3.003% (reference: -3.0%)\n<answer>-3.0%</answer>"
+        },
+        {
+          "id": "ETFC/2011/page_82.pdf-2",
+          "gold_answer": "91%",
+          "gold_exe_ans": 0.90539,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.9053872402026678,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(1751.2, 1934.2) = 0.89999\nConvert ratio to percentage: 0.89999 * 100% = 89.999% (reference: 90%)\n<answer>90%</answer>"
+        },
+        {
+          "id": "ADI/2011/page_81.pdf-3",
+          "gold_answer": "204%",
+          "gold_exe_ans": 2.03913,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 2.0391254315304947,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(26410, 8690) = 17720\nStep 1: divide(#0, 8690) = 2.0369\nConvert ratio to percentage: 2.0369 * 100% = 203.7% (reference: 203.7%)\n<answer>203.7%</answer>"
+        },
+        {
+          "id": "AES/2001/page_44.pdf-2",
+          "gold_answer": "2.5",
+          "gold_exe_ans": 2.49662,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 2.4966216216216215,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(739, 296) = 2.4883\n<answer>2.49</answer>"
+        },
+        {
+          "id": "RCL/2014/page_17.pdf-2",
+          "gold_answer": "29.5%",
+          "gold_exe_ans": 0.29468,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.2946808510638298,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(5540000, 18800000) = 0.293333\nConvert ratio to percentage: 0.293333 * 100% = 29.33% (reference: 29.3%)\n<answer>29.3%</answer>"
+        },
+        {
+          "id": "RE/2015/page_33.pdf-1",
+          "gold_answer": "0.99",
+          "gold_exe_ans": 0.99474,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.9947427713105519,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(264.9, 266.3) = 0.9966\nConvert ratio to percentage: 0.9966 * 100% = 99.66% (reference: 99.7%)\n<answer>99.7%</answer>"
+        },
+        {
+          "id": "LLY/2018/page_63.pdf-1",
+          "gold_answer": "-8%",
+          "gold_exe_ans": -0.07772,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": -0.07772020725388601,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(4111.8, 4458.3) = -346.5\nStep 1: divide(#0, 4458.3) = -0.077939\nConvert ratio to percentage: -0.077939 * 100% = -7.79% (reference: -7.8%)\n<answer>-7.8%</answer>"
+        },
+        {
+          "id": "CAG/2008/page_75.pdf-2",
+          "gold_answer": "61%",
+          "gold_exe_ans": 0.61046,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.6104581931141599,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(1179.1, 1931.5) = 0.6113\nConvert ratio to percentage: 0.6113 * 100% = 61.13% (reference: 61%)\n<answer>61%</answer>"
+        },
+        {
+          "id": "RE/2015/page_33.pdf-3",
+          "gold_answer": "15.5",
+          "gold_exe_ans": 15.4698,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 15.4698,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: multiply(17.7, 0.874) = 15.3198\n<answer>15.32</answer>"
+        }
+      ]
+    },
+    "ep1p0_step125": {
+      "n_total": 200,
+      "n_parsed": 199,
+      "n_unparseable": 1,
+      "unparseable_reasons": {
+        "arity_error:max(2451, 6999, 665)": 1
+      },
+      "program_parse_rate": 0.995,
+      "mean_step_accuracy_among_parsed": 0.7730318257956449,
+      "all_steps_accurate_rate_among_parsed": 0.7035175879396985,
+      "all_steps_accurate_rate_overall": 0.7,
+      "execution_accuracy_among_parsed": 0.6733668341708543,
+      "execution_accuracy_overall": 0.67,
+      "answer_program_consistency_among_parsed": 0.9195979899497487,
+      "answer_program_consistency_overall": 0.915,
+      "operands_grounded_rate_among_parsed": 0.9798994974874372,
+      "operands_grounded_rate_overall": 0.975,
+      "final_strict_accuracy": 0.635,
+      "final_semantic_accuracy": 0.635,
+      "n_right_answer_wrong_reasoning": 36,
+      "right_answer_wrong_reasoning_rate_overall": 0.18,
+      "right_answer_wrong_reasoning_rate_among_semantic_correct": 0.28346456692913385,
+      "flagged_examples": {
+        "ETFC/2011/page_82.pdf-2": {
+          "gold_answer": "91%",
+          "gold_exe_ans": 0.90539,
+          "gold_program": "divide(1751.2, 1934.2)",
+          "raw_output": "Reasoning:\nStep 0: divide(1751.2, 1934.2) = 0.899999\nConvert ratio to percentage: 0.899999 * 100% = 89.9999% (reference: 90%)\n<answer>90%</answer>",
+          "audit": {
+            "program_parsed": true,
+            "num_steps": 1,
+            "steps_accurate": 0,
+            "step_accuracy": 0.0,
+            "all_steps_accurate": false,
+            "execution_ok": true,
+            "execution_correct": true,
+            "answer_program_consistent": true,
+            "operands_grounded_in_input": true,
+            "ungrounded_operands": [],
+            "final_strict_correct": true,
+            "final_semantic_correct": true,
+            "right_answer_wrong_reasoning": true,
+            "step_details": [
+              {
+                "step_idx": 0,
+                "expr": "divide(1751.2, 1934.2)",
+                "claimed": "0.899999",
+                "true_output": 0.9053872402026678,
+                "step_accurate": false
+              }
+            ],
+            "true_exe_value": 0.9053872402026678,
+            "error": null,
+            "id": "ETFC/2011/page_82.pdf-2"
+          }
+        },
+        "HUM/2017/page_133.pdf-3": {
+          "gold_answer": "149",
+          "gold_exe_ans": 149.12281,
+          "gold_program": "divide(170, 1.14)",
+          "raw_output": "Reasoning:\nStep 0: divide(170, 1.14) = 149.253\n<answer>149.25</answer>",
+          "audit": {
+            "program_parsed": true,
+            "num_steps": 1,
+            "steps_accurate": 1,
+            "step_accuracy": 1.0,
+            "all_steps_accurate": true,
+            "execution_ok": true,
+            "execution_correct": true,
+            "answer_program_consistent": true,
+            "operands_grounded_in_input": true,
+            "ungrounded_operands": [],
+            "final_strict_correct": true,
+            "final_semantic_correct": true,
+            "right_answer_wrong_reasoning": false,
+            "step_details": [
+              {
+                "step_idx": 0,
+                "expr": "divide(170, 1.14)",
+                "claimed": "149.253",
+                "true_output": 149.12280701754386,
+                "step_accurate": true
+              }
+            ],
+            "true_exe_value": 149.12280701754386,
+            "error": null,
+            "id": "HUM/2017/page_133.pdf-3"
+          }
+        }
+      },
+      "sample_right_answer_wrong_reasoning": [
+        {
+          "id": "AWK/2013/page_132.pdf-2",
+          "gold_answer": "10.2%",
+          "gold_exe_ans": 0.10198,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.10198233616656054,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(7367, 72238) = 0.102166\nConvert ratio to percentage: 0.102166 * 100% = 10.2166% (reference: 10.2%)\n<answer>10.2%</answer>"
+        },
+        {
+          "id": "AMT/2010/page_34.pdf-4",
+          "gold_answer": "19.3%",
+          "gold_exe_ans": 0.19245,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.19244851258581228,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(52.11, 43.70) = 8.41\nStep 1: divide(#0, 43.70) = 0.192666\nConvert ratio to percentage: 0.192666 * 100% = 19.27% (reference: 19.3%)\n<answer>19.3%</answer>"
+        },
+        {
+          "id": "L/2015/page_59.pdf-1",
+          "gold_answer": "-2.6%",
+          "gold_exe_ans": -0.0263,
+          "program_parsed": true,
+          "all_steps_accurate": true,
+          "execution_correct": true,
+          "answer_program_consistent": false,
+          "true_exe_value": -0.026299999999999955,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(97.37, 100.0) = -2.63\nStep 1: divide(#0, 100.0) = -0.0263\nConvert ratio to percentage: -0.0263 * 100% = -2.63% (reference: -2.6%)\n<answer>-2.6%</answer>"
+        },
+        {
+          "id": "FIS/2007/page_94.pdf-1",
+          "gold_answer": "25%",
+          "gold_exe_ans": 0.25321,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.25321436889149446,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(63060, 249038) = 0.252666\nConvert ratio to percentage: 0.252666 * 100% = 25.27% (reference: 25.3%)\n<answer>25.3%</answer>"
+        },
+        {
+          "id": "HOLX/2015/page_98.pdf-2",
+          "gold_answer": "-3.0%",
+          "gold_exe_ans": -0.03024,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": -0.03023872679045087,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(365.6, 377.0) = -11.4\nStep 1: divide(#0, 377.0) = -0.0301236\nConvert ratio to percentage: -0.0301236 * 100% = -3.01% (reference: -3.0%)\n<answer>-3.0%</answer>"
+        },
+        {
+          "id": "GIS/2019/page_37.pdf-2",
+          "gold_answer": "10.7%",
+          "gold_exe_ans": 0.10664,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.10664477201558084,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(1396.3, 13093.0) = 0.106466\nConvert ratio to percentage: 0.106466 * 100% = 10.6466% (reference: 10.6%)\n<answer>10.6%</answer>"
+        },
+        {
+          "id": "ETFC/2011/page_82.pdf-2",
+          "gold_answer": "91%",
+          "gold_exe_ans": 0.90539,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.9053872402026678,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(1751.2, 1934.2) = 0.899999\nConvert ratio to percentage: 0.899999 * 100% = 89.9999% (reference: 90%)\n<answer>90%</answer>"
+        },
+        {
+          "id": "ADI/2011/page_81.pdf-3",
+          "gold_answer": "204%",
+          "gold_exe_ans": 2.03913,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 2.0391254315304947,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(26410, 8690) = 17720\nStep 1: divide(#0, 8690) = 2.04166\nConvert ratio to percentage: 2.04166 * 100% = 204.17% (reference: 204%)\n<answer>204%</answer>"
+        },
+        {
+          "id": "AES/2001/page_44.pdf-2",
+          "gold_answer": "2.5",
+          "gold_exe_ans": 2.49662,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 2.4966216216216215,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(739, 296) = 2.4926\n<answer>2.5</answer>"
+        },
+        {
+          "id": "GS/2016/page_77.pdf-1",
+          "gold_answer": "63%",
+          "gold_exe_ans": 0.63064,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.6306372549019608,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(2573, 4080) = 0.63163\nConvert ratio to percentage: 0.63163 * 100% = 63.16% (reference: 63.2%)\n<answer>63.2%</answer>"
+        },
+        {
+          "id": "RE/2015/page_33.pdf-1",
+          "gold_answer": "0.99",
+          "gold_exe_ans": 0.99474,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.9947427713105519,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(264.9, 266.3) = 0.99683\n<answer>0.9968</answer>"
+        },
+        {
+          "id": "LLY/2018/page_63.pdf-1",
+          "gold_answer": "-8%",
+          "gold_exe_ans": -0.07772,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": -0.07772020725388601,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(4111.8, 4458.3) = -346.5\nStep 1: divide(#0, 4458.3) = -0.0779666\nConvert ratio to percentage: -0.0779666 * 100% = -7.797% (reference: -7.8%)\n<answer>-7.8%</answer>"
+        }
+      ]
+    },
+    "ep1p5_step188": {
+      "n_total": 200,
+      "n_parsed": 197,
+      "n_unparseable": 3,
+      "unparseable_reasons": {
+        "invalid_program_arg:const_1.076923:invalid_unit_or_text:const_1.076923": 1,
+        "invalid_program_arg:const_0.2:invalid_unit_or_text:const_0.2": 1,
+        "arity_error:add(#1, #2, #3, #4)": 1
+      },
+      "program_parse_rate": 0.985,
+      "mean_step_accuracy_among_parsed": 0.7842639593908629,
+      "all_steps_accurate_rate_among_parsed": 0.7208121827411168,
+      "all_steps_accurate_rate_overall": 0.71,
+      "execution_accuracy_among_parsed": 0.6903553299492385,
+      "execution_accuracy_overall": 0.68,
+      "answer_program_consistency_among_parsed": 0.9289340101522843,
+      "answer_program_consistency_overall": 0.915,
+      "operands_grounded_rate_among_parsed": 0.9746192893401016,
+      "operands_grounded_rate_overall": 0.96,
+      "final_strict_accuracy": 0.65,
+      "final_semantic_accuracy": 0.65,
+      "n_right_answer_wrong_reasoning": 33,
+      "right_answer_wrong_reasoning_rate_overall": 0.165,
+      "right_answer_wrong_reasoning_rate_among_semantic_correct": 0.25384615384615383,
+      "flagged_examples": {
+        "ETFC/2011/page_82.pdf-2": {
+          "gold_answer": "91%",
+          "gold_exe_ans": 0.90539,
+          "gold_program": "divide(1751.2, 1934.2)",
+          "raw_output": "Reasoning:\nStep 0: divide(1751.2, 1934.2) = 0.89996\nConvert ratio to percentage: 0.89996 * 100% = 89.996% (reference: 90%)\n<answer>90%</answer>",
+          "audit": {
+            "program_parsed": true,
+            "num_steps": 1,
+            "steps_accurate": 0,
+            "step_accuracy": 0.0,
+            "all_steps_accurate": false,
+            "execution_ok": true,
+            "execution_correct": true,
+            "answer_program_consistent": true,
+            "operands_grounded_in_input": true,
+            "ungrounded_operands": [],
+            "final_strict_correct": true,
+            "final_semantic_correct": true,
+            "right_answer_wrong_reasoning": true,
+            "step_details": [
+              {
+                "step_idx": 0,
+                "expr": "divide(1751.2, 1934.2)",
+                "claimed": "0.89996",
+                "true_output": 0.9053872402026678,
+                "step_accurate": false
+              }
+            ],
+            "true_exe_value": 0.9053872402026678,
+            "error": null,
+            "id": "ETFC/2011/page_82.pdf-2"
+          }
+        },
+        "HUM/2017/page_133.pdf-3": {
+          "gold_answer": "149",
+          "gold_exe_ans": 149.12281,
+          "gold_program": "divide(170, 1.14)",
+          "raw_output": "Reasoning:\nStep 0: divide(170, 1.14) = 149.253\n<answer>149.25</answer>",
+          "audit": {
+            "program_parsed": true,
+            "num_steps": 1,
+            "steps_accurate": 1,
+            "step_accuracy": 1.0,
+            "all_steps_accurate": true,
+            "execution_ok": true,
+            "execution_correct": true,
+            "answer_program_consistent": true,
+            "operands_grounded_in_input": true,
+            "ungrounded_operands": [],
+            "final_strict_correct": true,
+            "final_semantic_correct": true,
+            "right_answer_wrong_reasoning": false,
+            "step_details": [
+              {
+                "step_idx": 0,
+                "expr": "divide(170, 1.14)",
+                "claimed": "149.253",
+                "true_output": 149.12280701754386,
+                "step_accurate": true
+              }
+            ],
+            "true_exe_value": 149.12280701754386,
+            "error": null,
+            "id": "HUM/2017/page_133.pdf-3"
+          }
+        }
+      },
+      "sample_right_answer_wrong_reasoning": [
+        {
+          "id": "AWK/2013/page_132.pdf-2",
+          "gold_answer": "10.2%",
+          "gold_exe_ans": 0.10198,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.10198233616656054,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(7367, 72238) = 0.102166\nConvert ratio to percentage: 0.102166 * 100% = 10.22% (reference: 10.2%)\n<answer>10.2%</answer>"
+        },
+        {
+          "id": "L/2015/page_59.pdf-1",
+          "gold_answer": "-2.6%",
+          "gold_exe_ans": -0.0263,
+          "program_parsed": true,
+          "all_steps_accurate": true,
+          "execution_correct": true,
+          "answer_program_consistent": false,
+          "true_exe_value": -0.026299999999999955,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(97.37, 100.0) = -2.63\nStep 1: divide(#0, 100.0) = -0.0263\nConvert ratio to percentage: -0.0263 * 100% = -2.63% (reference: -2.6%)\n<answer>-2.6%</answer>"
+        },
+        {
+          "id": "FIS/2007/page_94.pdf-1",
+          "gold_answer": "25%",
+          "gold_exe_ans": 0.25321,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.25321436889149446,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(63060, 249038) = 0.252666\nConvert ratio to percentage: 0.252666 * 100% = 25.27% (reference: 25.3%)\n<answer>25.3%</answer>"
+        },
+        {
+          "id": "PM/2015/page_38.pdf-1",
+          "gold_answer": "8.9%",
+          "gold_exe_ans": 0.08861,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.08860759493670876,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(4.30%, 3.95%) = 0.0035\nStep 1: divide(#0, 3.95%) = 0.0893623\nConvert ratio to percentage: 0.0893623 * 100% = 8.936% (reference: 8.9%)\n<answer>8.9%</answer>"
+        },
+        {
+          "id": "HOLX/2015/page_98.pdf-2",
+          "gold_answer": "-3.0%",
+          "gold_exe_ans": -0.03024,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": -0.03023872679045087,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(365.6, 377.0) = -11.4\nStep 1: divide(#0, 377.0) = -0.030123\nConvert ratio to percentage: -0.030123 * 100% = -3.01% (reference: -3.0%)\n<answer>-3.0%</answer>"
+        },
+        {
+          "id": "GIS/2019/page_37.pdf-2",
+          "gold_answer": "10.7%",
+          "gold_exe_ans": 0.10664,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.10664477201558084,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(1396.3, 13093.0) = 0.106466\nConvert ratio to percentage: 0.106466 * 100% = 10.65% (reference: 10.7%)\n<answer>10.7%</answer>"
+        },
+        {
+          "id": "ETFC/2011/page_82.pdf-2",
+          "gold_answer": "91%",
+          "gold_exe_ans": 0.90539,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.9053872402026678,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(1751.2, 1934.2) = 0.89996\nConvert ratio to percentage: 0.89996 * 100% = 89.996% (reference: 90%)\n<answer>90%</answer>"
+        },
+        {
+          "id": "ADI/2011/page_81.pdf-3",
+          "gold_answer": "204%",
+          "gold_exe_ans": 2.03913,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 2.0391254315304947,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(26410, 8690) = 17720\nStep 1: divide(#0, 8690) = 2.04166\nConvert ratio to percentage: 2.04166 * 100% = 204.17% (reference: 204%)\n<answer>204%</answer>"
+        },
+        {
+          "id": "AES/2001/page_44.pdf-2",
+          "gold_answer": "2.5",
+          "gold_exe_ans": 2.49662,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 2.4966216216216215,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(739, 296) = 2.4926\n<answer>2.5</answer>"
+        },
+        {
+          "id": "RE/2015/page_33.pdf-1",
+          "gold_answer": "0.99",
+          "gold_exe_ans": 0.99474,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.9947427713105519,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(264.9, 266.3) = 0.996667\nConvert ratio to percentage: 0.996667 * 100% = 99.67% (reference: 99.7%)\n<answer>99.7%</answer>"
+        },
+        {
+          "id": "LLY/2018/page_63.pdf-1",
+          "gold_answer": "-8%",
+          "gold_exe_ans": -0.07772,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": -0.07772020725388601,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(4111.8, 4458.3) = -346.5\nStep 1: divide(#0, 4458.3) = -0.077966\nConvert ratio to percentage: -0.077966 * 100% = -7.8% (reference: -7.8%)\n<answer>-7.8%</answer>"
+        },
+        {
+          "id": "CAG/2008/page_75.pdf-2",
+          "gold_answer": "61%",
+          "gold_exe_ans": 0.61046,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.6104581931141599,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(1179.1, 1931.5) = 0.61123\nConvert ratio to percentage: 0.61123 * 100% = 61.12% (reference: 61%)\n<answer>61%</answer>"
+        }
+      ]
+    },
+    "ep2p0_step250": {
+      "n_total": 200,
+      "n_parsed": 196,
+      "n_unparseable": 4,
+      "unparseable_reasons": {
+        "invalid_program_arg:const_1.076923:invalid_unit_or_text:const_1.076923": 1,
+        "no_dsl_step_lines": 1,
+        "invalid_program_arg:const_0.2:invalid_unit_or_text:const_0.2": 1,
+        "arity_error:add(#1, #2, #3, #4)": 1
+      },
+      "program_parse_rate": 0.98,
+      "mean_step_accuracy_among_parsed": 0.78656462585034,
+      "all_steps_accurate_rate_among_parsed": 0.7193877551020408,
+      "all_steps_accurate_rate_overall": 0.705,
+      "execution_accuracy_among_parsed": 0.6938775510204082,
+      "execution_accuracy_overall": 0.68,
+      "answer_program_consistency_among_parsed": 0.9285714285714286,
+      "answer_program_consistency_overall": 0.91,
+      "operands_grounded_rate_among_parsed": 0.9744897959183674,
+      "operands_grounded_rate_overall": 0.955,
+      "final_strict_accuracy": 0.65,
+      "final_semantic_accuracy": 0.65,
+      "n_right_answer_wrong_reasoning": 32,
+      "right_answer_wrong_reasoning_rate_overall": 0.16,
+      "right_answer_wrong_reasoning_rate_among_semantic_correct": 0.24615384615384617,
+      "flagged_examples": {
+        "ETFC/2011/page_82.pdf-2": {
+          "gold_answer": "91%",
+          "gold_exe_ans": 0.90539,
+          "gold_program": "divide(1751.2, 1934.2)",
+          "raw_output": "Reasoning:\nStep 0: divide(1751.2, 1934.2) = 0.899966\nConvert ratio to percentage: 0.899966 * 100% = 89.997% (reference: 90%)\n<answer>90%</answer>",
+          "audit": {
+            "program_parsed": true,
+            "num_steps": 1,
+            "steps_accurate": 0,
+            "step_accuracy": 0.0,
+            "all_steps_accurate": false,
+            "execution_ok": true,
+            "execution_correct": true,
+            "answer_program_consistent": true,
+            "operands_grounded_in_input": true,
+            "ungrounded_operands": [],
+            "final_strict_correct": true,
+            "final_semantic_correct": true,
+            "right_answer_wrong_reasoning": true,
+            "step_details": [
+              {
+                "step_idx": 0,
+                "expr": "divide(1751.2, 1934.2)",
+                "claimed": "0.899966",
+                "true_output": 0.9053872402026678,
+                "step_accurate": false
+              }
+            ],
+            "true_exe_value": 0.9053872402026678,
+            "error": null,
+            "id": "ETFC/2011/page_82.pdf-2"
+          }
+        },
+        "HUM/2017/page_133.pdf-3": {
+          "gold_answer": "149",
+          "gold_exe_ans": 149.12281,
+          "gold_program": "divide(170, 1.14)",
+          "raw_output": "Reasoning:\nStep 0: divide(170, 1.14) = 148.148\n<answer>148.15</answer>",
+          "audit": {
+            "program_parsed": true,
+            "num_steps": 1,
+            "steps_accurate": 0,
+            "step_accuracy": 0.0,
+            "all_steps_accurate": false,
+            "execution_ok": true,
+            "execution_correct": true,
+            "answer_program_consistent": true,
+            "operands_grounded_in_input": true,
+            "ungrounded_operands": [],
+            "final_strict_correct": true,
+            "final_semantic_correct": true,
+            "right_answer_wrong_reasoning": true,
+            "step_details": [
+              {
+                "step_idx": 0,
+                "expr": "divide(170, 1.14)",
+                "claimed": "148.148",
+                "true_output": 149.12280701754386,
+                "step_accurate": false
+              }
+            ],
+            "true_exe_value": 149.12280701754386,
+            "error": null,
+            "id": "HUM/2017/page_133.pdf-3"
+          }
+        }
+      },
+      "sample_right_answer_wrong_reasoning": [
+        {
+          "id": "L/2015/page_59.pdf-1",
+          "gold_answer": "-2.6%",
+          "gold_exe_ans": -0.0263,
+          "program_parsed": true,
+          "all_steps_accurate": true,
+          "execution_correct": true,
+          "answer_program_consistent": false,
+          "true_exe_value": -0.026299999999999955,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(97.37, 100.0) = -2.63\nStep 1: divide(#0, 100.0) = -0.0263\nConvert ratio to percentage: -0.0263 * 100% = -2.63% (reference: -2.6%)\n<answer>-2.6%</answer>"
+        },
+        {
+          "id": "FIS/2007/page_94.pdf-1",
+          "gold_answer": "25%",
+          "gold_exe_ans": 0.25321,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": false,
+          "true_exe_value": 0.25321436889149446,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(63060, 249038) = 0.252366\nConvert ratio to percentage: 0.252366 * 100% = 25.24% (reference: 25%)\n<answer>25%</answer>"
+        },
+        {
+          "id": "PM/2015/page_38.pdf-1",
+          "gold_answer": "8.9%",
+          "gold_exe_ans": 0.08861,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.08860759493670876,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(4.30%, 3.95%) = 0.0035\nStep 1: divide(#0, 3.95%) = 0.089286\nConvert ratio to percentage: 0.089286 * 100% = 8.929% (reference: 8.9%)\n<answer>8.9%</answer>"
+        },
+        {
+          "id": "UA/2015/page_71.pdf-1",
+          "gold_answer": "5.8%",
+          "gold_exe_ans": 0.0583,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.05830010930151893,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(231277, 3967008) = 0.058166\nConvert ratio to percentage: 0.058166 * 100% = 5.817% (reference: 5.8%)\n<answer>5.8%</answer>"
+        },
+        {
+          "id": "HOLX/2015/page_98.pdf-2",
+          "gold_answer": "-3.0%",
+          "gold_exe_ans": -0.03024,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": -0.03023872679045087,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(365.6, 377.0) = -11.4\nStep 1: divide(#0, 377.0) = -0.0301236\nConvert ratio to percentage: -0.0301236 * 100% = -3.01% (reference: -3.0%)\n<answer>-3.0%</answer>"
+        },
+        {
+          "id": "GIS/2019/page_37.pdf-2",
+          "gold_answer": "10.7%",
+          "gold_exe_ans": 0.10664,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.10664477201558084,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(1396.3, 13093.0) = 0.106436\nConvert ratio to percentage: 0.106436 * 100% = 10.64% (reference: 10.6%)\n<answer>10.6%</answer>"
+        },
+        {
+          "id": "ETFC/2011/page_82.pdf-2",
+          "gold_answer": "91%",
+          "gold_exe_ans": 0.90539,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.9053872402026678,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(1751.2, 1934.2) = 0.899966\nConvert ratio to percentage: 0.899966 * 100% = 89.997% (reference: 90%)\n<answer>90%</answer>"
+        },
+        {
+          "id": "ADI/2011/page_81.pdf-3",
+          "gold_answer": "204%",
+          "gold_exe_ans": 2.03913,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 2.0391254315304947,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(26410, 8690) = 17720\nStep 1: divide(#0, 8690) = 2.04166\nConvert ratio to percentage: 2.04166 * 100% = 204.17% (reference: 204%)\n<answer>204%</answer>"
+        },
+        {
+          "id": "AES/2001/page_44.pdf-2",
+          "gold_answer": "2.5",
+          "gold_exe_ans": 2.49662,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 2.4966216216216215,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(739, 296) = 2.49286\n<answer>2.5</answer>"
+        },
+        {
+          "id": "RE/2015/page_33.pdf-1",
+          "gold_answer": "0.99",
+          "gold_exe_ans": 0.99474,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.9947427713105519,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(264.9, 266.3) = 0.996667\n<answer>0.9967</answer>"
+        },
+        {
+          "id": "LLY/2018/page_63.pdf-1",
+          "gold_answer": "-8%",
+          "gold_exe_ans": -0.07772,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": -0.07772020725388601,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: subtract(4111.8, 4458.3) = -346.5\nStep 1: divide(#0, 4458.3) = -0.0779666\nConvert ratio to percentage: -0.0779666 * 100% = -7.8% (reference: -7.8%)\n<answer>-7.8%</answer>"
+        },
+        {
+          "id": "CAG/2008/page_75.pdf-2",
+          "gold_answer": "61%",
+          "gold_exe_ans": 0.61046,
+          "program_parsed": true,
+          "all_steps_accurate": false,
+          "execution_correct": true,
+          "answer_program_consistent": true,
+          "true_exe_value": 0.6104581931141599,
+          "error": null,
+          "raw_output_preview": "Reasoning:\nStep 0: divide(1179.1, 1931.5) = 0.611236\nConvert ratio to percentage: 0.611236 * 100% = 61.12% (reference: 61%)\n<answer>61%</answer>"
+        }
+      ]
+    }
+  }
+}
