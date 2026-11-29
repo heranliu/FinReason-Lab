@@ -4,10 +4,9 @@
 
 A controlled, reproducible research codebase studying supervised fine-tuning (answer-only `D1` vs. program-derived reasoning `D2`), frozen-initial-model KL self-distillation, and LoRA weight interpolation (`W0 + gamma * DeltaW`) on `Qwen/Qwen3-1.7B` under strict compute budgets.
 
-> **Current Stage Status:**
-> - **Gate G0 PASSED** (Tesla T4 Stage 0 smoke run, freeze & reload `0.0` logit diff).
-> - **P0/P1 & Stage 0 Rescoring COMPLETED**: Dual strict/semantic scoring ([stage0_rescore_report.md](reports/stage0/stage0_rescore_report.md)), percentage/unit normalization, grad-accum/GradScaler tracking, resume checkpoints, GPU-hour cost model, P1 `merge_and_unload()` validation (`1.727x` speedup, `1.00` verdict agreement), and 22/22 unit tests passing ([p0_defect_fix_report.md](reports/stage1/p0_defect_fix_report.md)).
-> - **Stage 1 GPU Execution (Partial — Free T4 Quota Pending Refill):** `E00` complete baseline (`FinQA-200` 0-shot/3-shot, `GSM8K-150`, `Thinking` 50/30) and full 2-epoch `E01` (D1) training + 5 saved checkpoints + `ep0.5` dev evals completed ([stage1_summary.md](reports/stage1/stage1_summary.md)). `E01 ep1.0–2.0` evals and `E02` (D2) training/evals await free Colab T4 quota refill (`2026-11-29T09:13:44Z`).
+> **Current Stage Status (Ready for Stage 1 Independent Review):**
+> - **Gate G0 & Stage 0 Rescore COMPLETED:** Dual strict/semantic scoring ([stage0_rescore_report.md](reports/stage0/stage0_rescore_report.md)), percentage/unit normalization, grad-accum/GradScaler tracking, resume checkpoints, GPU-hour cost model, P1 `merge_and_unload()` validation (`1.727x` speedup, `1.00` verdict agreement), and 22/22 unit tests passing ([p0_defect_fix_report.md](reports/stage1/p0_defect_fix_report.md)).
+> - **Stage 1 GPU Experiments COMPLETED (Free Colab Tesla T4, `0.00` Paid CU):** Full `E00` baselines (FinQA-200 0-shot/3-shot, GSM8K-150, Thinking 50/30), `E01` (D1 Answer-only, `30.5%` FinQA-200 / `14.7%` GSM8K-150 at `ep2.0`), and `E02` (D2 Reasoning, **`65.0%`** FinQA-200 / `28.7%` GSM8K-150 / `33.3%` FINESSE-30 / `66.0%` MMLU-50 / `73.3%` GSM8K Thinking at `ep2.0`) across all 4 checkpoints (`0.5, 1.0, 1.5, 2.0` epochs). See [stage1_summary.md](reports/stage1/stage1_summary.md).
 
 ## Repository Structure
 
