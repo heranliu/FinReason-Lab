@@ -32,7 +32,7 @@ def _run_colab(args: list[str], stream: bool = True, check: bool = True) -> subp
     cmd = [COLAB_EXE, "--auth", "oauth2", *args]
     print(f"\n[colab] $ {' '.join(cmd)}", flush=True)
     if stream:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         out_lines: list[str] = []
         assert proc.stdout is not None
         for line in proc.stdout:
@@ -42,7 +42,7 @@ def _run_colab(args: list[str], stream: bool = True, check: bool = True) -> subp
         if check and rc != 0:
             raise subprocess.CalledProcessError(rc, cmd, output="".join(out_lines))
         return subprocess.CompletedProcess(cmd, rc, stdout="".join(out_lines), stderr="")
-    res = subprocess.run(cmd, capture_output=True, text=True, check=check)
+    res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=check)
     if res.stdout:
         print(res.stdout, end="", flush=True)
     if res.stderr:
@@ -83,7 +83,10 @@ def _build_payload_tar(tar_path: Path, phase: str) -> None:
     elif phase == "e03_eval_a":
         run_dir = REPO_ROOT / "experiments" / "stage2_e03_d2_lowlr_seed42"
         include_files.append(run_dir / "run_metadata.json")
-        include_dirs.extend([run_dir / "checkpoint_step_125", run_dir / "checkpoint_step_188"])
+        for ck in ("checkpoint_step_125", "checkpoint_step_188"):
+            ckp = run_dir / ck
+            if (ckp / "adapter_model.safetensors").exists():
+                include_dirs.append(ckp)
     elif phase == "e03_eval_b":
         run_dir = REPO_ROOT / "experiments" / "stage2_e03_d2_lowlr_seed42"
         include_files.append(run_dir / "run_metadata.json")
@@ -91,13 +94,10 @@ def _build_payload_tar(tar_path: Path, phase: str) -> None:
     elif phase == "e04_eval_a":
         run_dir = REPO_ROOT / "experiments" / "stage3_e04_kd_d2_seed42"
         include_files.append(run_dir / "run_metadata.json")
-        include_dirs.extend(
-            [
-                run_dir / "checkpoint_step_62",
-                run_dir / "checkpoint_step_125",
-                run_dir / "checkpoint_step_188",
-            ]
-        )
+        for ck in ("checkpoint_step_62", "checkpoint_step_125", "checkpoint_step_188"):
+            ckp = run_dir / ck
+            if (ckp / "adapter_model.safetensors").exists():
+                include_dirs.append(ckp)
     elif phase == "e04_eval_b":
         run_dir = REPO_ROOT / "experiments" / "stage3_e04_kd_d2_seed42"
         include_files.append(run_dir / "run_metadata.json")
@@ -180,7 +180,7 @@ print(f"[remote] Packed reports archive: {{rep_tar.stat().st_size / 1024:.1f}} K
 if "{phase}" in ("e03_train", "e04_train"):
     run_sub = "experiments/stage2_e03_d2_lowlr_seed42" if "{phase}" == "e03_train" else "experiments/stage3_e04_kd_d2_seed42"
     rp = workdir / run_sub
-    for ck_name in ("adapter", "checkpoint_step_62", "checkpoint_step_125", "checkpoint_step_188", "checkpoint_step_250"):
+    for ck_name in ("adapter", "checkpoint_step_62", "checkpoint_step_125", "checkpoint_step_188"):
         ck_dir = rp / ck_name
         if not ck_dir.exists():
             continue
@@ -334,18 +334,42 @@ def main() -> None:
             print(f"[local] Extracted reports/evals into {REPO_ROOT}", flush=True)
 
             if args.phase in ("e03_train", "e04_train"):
-                for ck_name in ("adapter", "checkpoint_step_62", "checkpoint_step_125", "checkpoint_step_188", "checkpoint_step_250"):
-                    ad_local = tmp_path / f"stage23_{args.phase}_{ck_name}.tar.gz"
-                    _download_with_retry_or_b64(
-                        session_name,
-                        f"/content/stage23_{args.phase}_{ck_name}.tar.gz",
-                        ad_local,
-                        tmp_path,
-                        allow_b64_fallback=False,
-                    )
-                    with tarfile.open(ad_local, "r:gz") as tf:
-                        tf.extractall(REPO_ROOT)
-                print(f"[local] Extracted all 5 LoRA adapters into {REPO_ROOT}", flush=True)
+                import shutil
+                run_sub = "experiments/stage2_e03_d2_lowlr_seed42" if args.phase == "e03_train" else "experiments/stage3_e04_kd_d2_seed42"
+                ad_local = tmp_path / f"stage23_{args.phase}_adapter.tar.gz"
+                _download_with_retry_or_b64(
+                    session_name,
+                    f"/content/stage23_{args.phase}_adapter.tar.gz",
+                    ad_local,
+                    tmp_path,
+                    allow_b64_fallback=False,
+                )
+                with tarfile.open(ad_local, "r:gz") as tf:
+                    tf.extractall(REPO_ROOT)
+                dst_dir = REPO_ROOT / run_sub / "checkpoint_step_250"
+                dst_dir.mkdir(parents=True, exist_ok=True)
+                for fn in ("adapter_model.safetensors", "adapter_config.json", "README.md"):
+                    sp = REPO_ROOT / run_sub / "adapter" / fn
+                    if sp.exists() and not (dst_dir / fn).exists():
+                        shutil.copy2(sp, dst_dir / fn)
+                print(f"[local] Extracted final adapter & mirrored checkpoint_step_250 into {REPO_ROOT}", flush=True)
+
+                for ck_name in ("checkpoint_step_62", "checkpoint_step_125", "checkpoint_step_188"):
+                    try:
+                        ck_local = tmp_path / f"stage23_{args.phase}_{ck_name}.tar.gz"
+                        _download_with_retry_or_b64(
+                            session_name,
+                            f"/content/stage23_{args.phase}_{ck_name}.tar.gz",
+                            ck_local,
+                            tmp_path,
+                            allow_b64_fallback=False,
+                        )
+                        with tarfile.open(ck_local, "r:gz") as tf:
+                            tf.extractall(REPO_ROOT)
+                        print(f"[local] Extracted {ck_name} cleanly.", flush=True)
+                    except Exception as exc:
+                        print(f"[warn] Non-fatal timeout downloading {ck_name} (final adapter already safe locally): {exc}", flush=True)
+                        break
         finally:
             elapsed = time.perf_counter() - t0
             print(f"\n[cleanup] Stopping Colab session '{session_name}' after {elapsed/60:.2f} min...", flush=True)

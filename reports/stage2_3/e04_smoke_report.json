@@ -1,0 +1,31 @@
+{
+  "status": "completed",
+  "hardware": "Tesla T4",
+  "probe_ignored_mask_tokens": 319,
+  "probe_supervised_tokens": 34,
+  "base_requires_grad_any": false,
+  "non_lora_grads_after_kd_backward": 0,
+  "lora_grads_after_kd_backward": 392,
+  "teacher_parity_before_max_diff": 0.0,
+  "teacher_parity_after_max_diff": 0.0,
+  "base_weights_frozen_verified": true,
+  "lora_delta_norm_after": 0.38557570586781303,
+  "reload_max_logit_diff": 0.0,
+  "final_loss": 0.7395289987325668,
+  "final_ce_loss": 3.4338613748550415,
+  "final_kd_loss": 0.06594588933512568,
+  "losses_finite": true,
+  "attempted_steps": 4,
+  "completed_optimizer_steps": 4,
+  "skipped_optimizer_steps": 0,
+  "peak_vram_mb": 4122.65966796875,
+  "smoke_wall_time_sec": 20.804455722,
+  "tokens_per_sec": 486.722658612602,
+  "projected_250step_wall_min": 21.67130804375,
+  "kd_config": {
+    "kd_weight": 0.8,
+    "temperature": 1.0,
+    "chunk_size": 128
+  },
+  "all_invariants_passed": true
+}

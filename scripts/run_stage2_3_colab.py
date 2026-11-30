@@ -282,7 +282,12 @@ def _helper_e04_smoke(cfg_path: Path, output_path: Path) -> None:
         tok.pad_token = tok.eos_token
 
     records = load_jsonl(Path("data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl"))[:16]
-    ex0 = build_non_thinking_example(tok, records[0]["prompt"], records[0]["target"], max_seq_len=2048)
+    ex0 = build_non_thinking_example(
+        tokenizer=tok,
+        user_prompt=records[0]["prompt"],
+        assistant_target=records[0]["target"],
+        max_length=2048,
+    )
     probe_ids = torch.tensor([ex0["input_ids"]], dtype=torch.long, device=device)
     probe_mask = torch.tensor([ex0["attention_mask"]], dtype=torch.long, device=device)
     probe_labels = torch.tensor([ex0["labels"]], dtype=torch.long, device=device)
@@ -719,8 +724,23 @@ def main() -> None:
     elif args.phase == "e03_eval_a":
         run_dir = Path("experiments/stage2_e03_d2_lowlr_seed42")
         cfg = "configs/stage2_e03_lowlr.yaml"
-        _eval_checkpoint_suite(run_dir, cfg, "ep1p0_step125", run_dir / "checkpoint_step_125", run_thinking_and_retention=False, force=args.force)
-        _eval_checkpoint_suite(run_dir, cfg, "ep1p5_step188", run_dir / "checkpoint_step_188", run_thinking_and_retention=False, force=args.force)
+        ck125 = run_dir / "checkpoint_step_125"
+        ck188 = run_dir / "checkpoint_step_188"
+        if not ((ck125 / "adapter_model.safetensors").exists() and (ck188 / "adapter_model.safetensors").exists()):
+            print("[e03_eval_a] Intermediate checkpoints not bundled locally; regenerating exact seed=42 E03 run on GPU...", flush=True)
+            replay_dir = Path("/tmp/e03_replay")
+            _run_cli(
+                [
+                    "train-sft",
+                    "--config", cfg,
+                    "--manifest", "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+                    "--output-dir", str(replay_dir),
+                ]
+            )
+            ck125 = replay_dir / "checkpoint_step_125"
+            ck188 = replay_dir / "checkpoint_step_188"
+        _eval_checkpoint_suite(run_dir, cfg, "ep1p0_step125", ck125, run_thinking_and_retention=False, force=args.force)
+        _eval_checkpoint_suite(run_dir, cfg, "ep1p5_step188", ck188, run_thinking_and_retention=False, force=args.force)
     elif args.phase == "e03_eval_b":
         run_dir = Path("experiments/stage2_e03_d2_lowlr_seed42")
         cfg = "configs/stage2_e03_lowlr.yaml"
@@ -740,9 +760,33 @@ def main() -> None:
     elif args.phase == "e04_eval_a":
         run_dir = Path("experiments/stage3_e04_kd_d2_seed42")
         cfg = "configs/stage3_e04_kd.yaml"
-        _eval_checkpoint_suite(run_dir, cfg, "ep0p5_step62", run_dir / "checkpoint_step_62", run_thinking_and_retention=False, force=args.force)
-        _eval_checkpoint_suite(run_dir, cfg, "ep1p0_step125", run_dir / "checkpoint_step_125", run_thinking_and_retention=False, force=args.force)
-        _eval_checkpoint_suite(run_dir, cfg, "ep1p5_step188", run_dir / "checkpoint_step_188", run_thinking_and_retention=False, force=args.force)
+        ck62 = run_dir / "checkpoint_step_62"
+        ck125 = run_dir / "checkpoint_step_125"
+        ck188 = run_dir / "checkpoint_step_188"
+        if not (
+            (ck62 / "adapter_model.safetensors").exists()
+            and (ck125 / "adapter_model.safetensors").exists()
+            and (ck188 / "adapter_model.safetensors").exists()
+        ):
+            print("[e04_eval_a] Missing intermediate KD checkpoints locally; regenerating exact seed=42 E04 run on GPU...", flush=True)
+            replay_dir = Path("/tmp/e04_replay")
+            _run_cli(
+                [
+                    "train-kd",
+                    "--config", cfg,
+                    "--manifest", "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+                    "--output-dir", str(replay_dir),
+                ]
+            )
+            if not (ck62 / "adapter_model.safetensors").exists():
+                ck62 = replay_dir / "checkpoint_step_62"
+            if not (ck125 / "adapter_model.safetensors").exists():
+                ck125 = replay_dir / "checkpoint_step_125"
+            if not (ck188 / "adapter_model.safetensors").exists():
+                ck188 = replay_dir / "checkpoint_step_188"
+        _eval_checkpoint_suite(run_dir, cfg, "ep0p5_step62", ck62, run_thinking_and_retention=False, force=args.force)
+        _eval_checkpoint_suite(run_dir, cfg, "ep1p0_step125", ck125, run_thinking_and_retention=False, force=args.force)
+        _eval_checkpoint_suite(run_dir, cfg, "ep1p5_step188", ck188, run_thinking_and_retention=False, force=args.force)
     elif args.phase == "e04_eval_b":
         run_dir = Path("experiments/stage3_e04_kd_d2_seed42")
         cfg = "configs/stage3_e04_kd.yaml"
