@@ -265,6 +265,17 @@ def test_verify_generated_dsl_trace_and_ablation() -> None:
     assert non_dsl["program_parsed"] is False
     assert non_dsl["error"] == "no_dsl_step_lines"
 
+    bool_mismatch = verify_generated_dsl_trace(
+        raw_output="Step 0: divide(10, 2) = 5\n<answer>yes</answer>",
+        table=None,
+        prompt_text="10 and 2",
+        gold_answer="5",
+        gold_exe_ans=5.0,
+    )
+    assert bool_mismatch["program_parsed"] is True
+    assert bool_mismatch["answer_program_consistent"] is False
+    assert bool_mismatch["final_semantic_correct"] is False
+
     # 4. Scorer sensitivity ablations
     s_base, sem_base = compare_answers_strict_ablation("<answer>47.9</answer>", "$ 47.9 million", 47.9)
     assert s_base and sem_base

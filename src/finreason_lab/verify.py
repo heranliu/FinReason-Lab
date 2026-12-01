@@ -1181,8 +1181,9 @@ def verify_generated_dsl_trace(
         ans_prog_ok = False
     elif isinstance(exe.value, str):
         ans_prog_ok = pred_parsed.is_bool is not None and (("yes" if pred_parsed.is_bool else "no") == exe.value)
+    elif pred_parsed.quantity is None or exe.value is None:
+        ans_prog_ok = False
     else:
-        assert pred_parsed.quantity is not None and exe.value is not None
         exe_val = float(exe.value)
         pq = pred_parsed.quantity
         if pq.percent_points is not None:
