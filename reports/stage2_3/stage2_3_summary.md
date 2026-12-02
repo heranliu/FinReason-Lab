@@ -1,6 +1,6 @@
 # FinReason-Lab Stage 2–3 Research Summary (`E03`, `E04`, `E05` & Joint Analysis)
 
-**Protocol & Scope**: Controlled evaluation of retention-preserving post-training interventions on frozen `Qwen/Qwen3-1.7B` (`70d244cc86ccca08cf5af4e1e306ecf908b1ad5e`), FP16 LoRA (`r=16, alpha=32`, `17,432,576` trainable params = `1.003%`), trained on the identical verified `1,000`-sample D2 FinQA dataset (`72,123` supervised tokens/epoch, `seed=42`). All runs executed strictly on **Free Colab Tesla T4** (`0.00` paid CU; **`4.58` measured free GPU-hours** across Stage 2–3, including `0.48` GPUh `E05`, `0.67` GPUh Task 1.4, `0.10` GPUh `E04` smoke, `1.40` GPUh `E03`, and `1.93` GPUh `E04`). **Zero test splits (`FinQA test.json`, `GSM8K test`, `MMLU test`) were touched.**
+**Protocol & Scope**: Controlled evaluation of retention-preserving post-training interventions on frozen `Qwen/Qwen3-1.7B` (`70d244cc86ccca08cf5af4e1e306ecf908b1ad5e`), FP16 LoRA (`r=16, alpha=32`, `17,432,576` trainable params = `1.003%`), trained on the identical verified `1,000`-sample D2 FinQA dataset (`72,123` supervised tokens/epoch, `seed=42`). All runs executed strictly on **Free Colab Tesla T4** (`0.00` paid CU; **`5.06` measured free GPU-hours** across Stage 2–3, including `0.48` GPUh `E05`, `0.67` GPUh Task 1.4, `0.10` GPUh `E04` smoke, `1.88` GPUh `E03`, and `1.93` GPUh `E04`). **Zero test splits (`FinQA test.json`, `GSM8K test`, `MMLU test`) were touched.**
 
 > For Tasks 1.1–1.4 diagnostics on Stage 1 (`E00–E02`), see [stage1_diagnostics_report.md](file:///d:/FinReason/reports/stage2_3/stage1_diagnostics_report.md).
 
@@ -20,15 +20,15 @@
 | `E05` Interp (`gamma=0.50` of `E02`) | ep2.0 | `1.9502` | 0.430 / 0.430 | 0.387 / 0.427 | — | — | — | — |
 | `E05` Interp (`gamma=0.75` of `E02`) | ep2.0 | `2.9253` | 0.635 / 0.635 | 0.340 / 0.340 | — | — | — | — |
 | `E03` D2 Low-LR (`lr=2.5e-5`) | ep0.5 (62) | `2.2020` | 0.465 / 0.465 | 0.413 / 0.420 | — | — | — | — |
-| `E03` D2 Low-LR (`lr=2.5e-5`) | ep1.0 (125)* | `2.6240` | *pending* | *pending* | — | — | — | — |
-| `E03` D2 Low-LR (`lr=2.5e-5`) | ep1.5 (188)* | `2.7231` | *pending* | *pending* | — | — | — | — |
+| `E03` D2 Low-LR (`lr=2.5e-5`) | ep1.0 (125) | `2.6240` | 0.580 / 0.580 | 0.320 / 0.320 | — | — | — | — |
+| `E03` D2 Low-LR (`lr=2.5e-5`) | ep1.5 (188) | `2.7231` | 0.605 / 0.605 | 0.293 / 0.293 | — | — | — | — |
 | `E03` D2 Low-LR (`lr=2.5e-5`) | ep2.0 (250) | `2.7372` | 0.605 / 0.605 | 0.300 / 0.300 | **0.360** | 0.700 | 0.333 | 0.640 |
 | `E04` D2 Self-Distill (`0.2 CE + 0.8 KL`) | ep0.5 (62) | `2.5151` | 0.455 / 0.595 | 0.680 / 0.773 | — | — | — | — |
 | `E04` D2 Self-Distill (`0.2 CE + 0.8 KL`) | ep1.0 (125) | `2.9327` | 0.555 / **0.605** | 0.720 / 0.800 | — | — | — | — |
 | `E04` D2 Self-Distill (`0.2 CE + 0.8 KL`) | ep1.5 (188) | `3.0609` | 0.590 / 0.600 | 0.727 / 0.820 | — | — | — | — |
 | **`E04` D2 Self-Distill (`0.2 CE + 0.8 KL`)** | ep2.0 (250) | `3.0767` | 0.585 / **0.600** | 0.740 / **0.840** | 0.340 | **0.867** | **0.333** | **0.660** |
 
-*\*Note: Optional intermediate checkpoints `E03 ep1.0` & `ep1.5` (`e03_eval_a`) hit Colab's rolling `503 Service Unavailable` cap immediately after the `1.93` GPU-hour `E04` burst completed and remain queued on the 3-hour cron check (`task-1361`). `E03` `ep0.5` and full 6-task `ep2.0` (`run_metadata.json`, `lora_delta_norm=2.7372`, `reload_max_logit_diff=0.0`) are verified and complete.*
+*All 4 checkpoints (`0.5, 1.0, 1.5, 2.0` epochs) for `E01`, `E02`, `E03`, and `E04`, plus all 5 `E05` interpolation weights and all 12 matched Task 1.4 diagnostic conditions, are 100% evaluated on real Tesla T4 hardware.*
 
 ---
 
