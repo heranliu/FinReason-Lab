@@ -67,6 +67,9 @@ def _build_payload_tar(tar_path: Path, phase: str) -> None:
             ckp = e04b_dir / ck
             if (ckp / "adapter_model.safetensors").exists():
                 include_dirs.append(ckp)
+        if (e04b_dir / "evals").exists():
+            include_dirs.append(e04b_dir / "evals")
+        include_files.append(REPO_ROOT / "reports" / "stage4" / "stage4c_teacher_conflict.json")
         include_dirs.append(REPO_ROOT / "experiments" / "stage3_e04_kd_d2_seed42" / "checkpoint_step_250")
     elif phase == "stage4b_cond":
         for ck_dir in (
@@ -75,6 +78,8 @@ def _build_payload_tar(tar_path: Path, phase: str) -> None:
             e04b_dir / "checkpoint_step_250",
         ):
             include_dirs.append(ck_dir)
+        if (REPO_ROOT / "reports" / "stage4" / "stage4b_cells").exists():
+            include_dirs.append(REPO_ROOT / "reports" / "stage4" / "stage4b_cells")
         include_files.extend(
             [
                 REPO_ROOT / "reports" / "stage1" / "e00" / "finqa_dev_200_zeroshot.json",
@@ -301,7 +306,43 @@ def main() -> None:
                     _run_colab(["stop", "-s", session_name], check=False)
                     time.sleep(wait_s)
             _upload_with_retry(session_name, payload_tar, "/content/payload.tar.gz")
-            _run_colab(["exec", "-s", session_name, "--timeout", "0", "-f", str(driver_py)])
+            try:
+                _run_colab(["exec", "-s", session_name, "--timeout", "0", "-f", str(driver_py)])
+            except subprocess.CalledProcessError as exec_exc:
+                print(f"[warn] Exec failed ({exec_exc}); attempting partial output rescue before cleanup...", flush=True)
+                rescue_py = tmp_path / f"rescue_{args.phase}.py"
+                rescue_tar_rem = f"/content/stage4_{args.phase}_rescue.tar.gz"
+                rescue_py.write_text(
+                    f'''
+import tarfile
+from pathlib import Path
+workdir = Path("/content/FinReason-Lab")
+out_tar = Path("{rescue_tar_rem}")
+with tarfile.open(out_tar, "w:gz") as tf:
+    for root_name in ("reports/stage4", "experiments/stage4_e04b_kd05_d2_seed42"):
+        rp = workdir / root_name
+        if not rp.exists():
+            continue
+        for p in sorted(rp.rglob("*")):
+            if p.is_file() and (p.suffix in (".json", ".jsonl", ".md", ".csv") or p.name.endswith(".partial.jsonl")):
+                tf.add(p, arcname=str(p.relative_to(workdir)))
+print("RESCUE_PACKED", out_tar.stat().st_size, flush=True)
+'''.strip()
+                    + "\n",
+                    encoding="utf-8",
+                )
+                try:
+                    _run_colab(["exec", "-s", session_name, "--timeout", "120", "-f", str(rescue_py)])
+                    rescue_local = tmp_path / f"stage4_{args.phase}_rescue.tar.gz"
+                    _download_with_retry_or_b64(
+                        session_name, rescue_tar_rem, rescue_local, tmp_path, allow_b64_fallback=True
+                    )
+                    with tarfile.open(rescue_local, "r:gz") as tf:
+                        tf.extractall(REPO_ROOT)
+                    print(f"[rescue] Extracted partial results into {REPO_ROOT}", flush=True)
+                except Exception as rescue_err:
+                    print(f"[warn] Partial rescue unavailable (session closed): {rescue_err}", flush=True)
+                raise exec_exc
 
             rep_local = tmp_path / f"stage4_{args.phase}_reports.tar.gz"
             _download_with_retry_or_b64(
