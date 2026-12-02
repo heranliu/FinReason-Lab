@@ -12,7 +12,14 @@ from finreason_lab.data import (
     format_oracle_evidence,
 )
 from finreason_lab.evaluate import enforce_split_guard
-from finreason_lab.verify import compare_answers, execute_program, extract_answer, program_to_d2_trace
+from finreason_lab.verify import (
+    compare_answers,
+    evaluate_reasoning_style_comparable,
+    execute_program,
+    extract_answer,
+    program_to_d2_trace,
+    score_thinking_boundary_aware,
+)
 
 
 def test_finqa_executor_arithmetic_and_refs() -> None:
@@ -293,5 +300,76 @@ def test_verify_generated_dsl_trace_and_ablation() -> None:
     assert not s_no_exe
     s_with_exe, _ = compare_answers_strict_ablation("<answer>47.9</answer>", "40.0", 47.9, disable_exe_ans_fallback=False)
     assert s_with_exe
+
+
+def test_score_thinking_boundary_aware() -> None:
+    closed_ok = score_thinking_boundary_aware(
+        "<think>First subtract 80 from 100 to get 20, then divide 20 by 80.</think>\n<answer>25%</answer>",
+        task_type="finqa",
+        gold_answer="25%",
+        gold_exe_ans=0.25,
+        truncated=False,
+    )
+    assert closed_ok["has_think_open"] and closed_ok["has_think_close"]
+    assert closed_ok["protocol_complete"]
+    assert closed_ok["final_region_strict_correct"]
+    assert closed_ok["final_region_semantic_correct"]
+
+    # Unclosed <think> containing <answer>24</answer> (E02-style drift)
+    unclosed_ans = score_thinking_boundary_aware(
+        "<think>Let's calculate 6 * 4 = 24.\n<answer>24</answer>",
+        task_type="gsm8k",
+        gold_number=24.0,
+        truncated=False,
+    )
+    assert unclosed_ans["has_think_open"] and not unclosed_ans["has_think_close"]
+    assert not unclosed_ans["protocol_complete"]
+    assert unclosed_ans["think_region_answer_correct"]
+    assert not unclosed_ans["final_region_strict_correct"]
+    assert not unclosed_ans["final_region_semantic_correct"]
+    assert unclosed_ans["any_region_semantic_correct"]
+
+    # Truncated trace fails protocol completeness even if tags closed
+    trunc_trace = score_thinking_boundary_aware(
+        "<think>done</think><answer>24</answer>",
+        task_type="gsm8k",
+        gold_number=24.0,
+        truncated=True,
+    )
+    assert not trunc_trace["protocol_complete"]
+    assert trunc_trace["final_region_semantic_correct"]
+
+
+def test_evaluate_reasoning_style_comparable() -> None:
+    prompt = "Revenue was 100 in 2020 and 125 in 2021."
+    dsl_trace = "Step 1: subtract(125, 100) = 25\nStep 2: divide(#0, 100) = 0.25\n<answer>25%</answer>"
+    res_dsl = evaluate_reasoning_style_comparable(
+        dsl_trace, table=[], prompt_text=prompt, gold_answer="25%", gold_exe_ans=0.25, gen_tokens=32
+    )
+    assert res_dsl["reasoning_style"] == "dsl"
+    assert res_dsl["final_semantic_correct"]
+    assert res_dsl["dsl_parsed"]
+    assert res_dsl["dsl_step_accuracy"] == pytest.approx(1.0)
+    assert res_dsl["dsl_execution_accuracy"] is True
+
+    nl_trace = "First calculate 125 - 100 = 25. Then divide 25 by 100 to get 0.25, which is 25%.\n<answer>25%</answer>"
+    res_nl = evaluate_reasoning_style_comparable(
+        nl_trace, table=[], prompt_text=prompt, gold_answer="25%", gold_exe_ans=0.25, gen_tokens=30
+    )
+    assert res_nl["reasoning_style"] == "natural_language_cot"
+    assert res_nl["final_semantic_correct"]
+    assert not res_nl["dsl_parsed"]
+    assert res_nl["dsl_step_accuracy"] is None
+    assert res_nl["dsl_execution_accuracy"] is None
+    assert res_nl["dsl_answer_program_consistent"] is None
+
+    ans_only = "<answer>25%</answer>"
+    res_ans = evaluate_reasoning_style_comparable(
+        ans_only, table=[], prompt_text=prompt, gold_answer="25%", gold_exe_ans=0.25, gen_tokens=6
+    )
+    assert res_ans["reasoning_style"] == "answer_only"
+    assert res_ans["final_semantic_correct"]
+    assert res_ans["dsl_step_accuracy"] is None
+
 
 

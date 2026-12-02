@@ -1280,3 +1280,146 @@ def compare_answers_strict_ablation(
         return False
 
     return _check_one(strict), _check_one(semantic)
+
+
+def score_thinking_boundary_aware(
+    raw_output: str,
+    task_type: str,
+    gold_answer: str | float | int | None = None,
+    gold_exe_ans: str | float | int | None = None,
+    gold_number: float | None = None,
+    truncated: bool = False,
+) -> dict[str, Any]:
+    """Score thinking traces with explicit <think> / </think> boundary separation.
+
+    Args:
+        raw_output: Raw model generation string.
+        task_type: Task identifier ("finqa" or "gsm8k").
+        gold_answer: FinQA primary gold answer string.
+        gold_exe_ans: FinQA gold executed program answer.
+        gold_number: GSM8K numeric gold answer.
+        truncated: Whether generation hit max_new_tokens without EOS.
+
+    Returns:
+        Dict distinguishing inside-think correctness, after-</think> final-region
+        correctness (False when </think> is missing), and protocol completeness.
+    """
+    text = raw_output or ""
+    has_open = "<think>" in text
+    has_close = "</think>" in text
+    if has_open and has_close:
+        after_open = text.split("<think>", 1)[1]
+        think_region, final_region = after_open.split("</think>", 1)
+    elif has_open:
+        think_region = text.split("<think>", 1)[1]
+        final_region = ""
+    else:
+        think_region = ""
+        final_region = text
+
+    def _eval_region(region: str) -> tuple[bool, bool, bool]:
+        if not region.strip():
+            return False, False, False
+        if task_type == "gsm8k":
+            v = compare_gsm8k_answer(region, float(gold_number or 0.0))
+        else:
+            v = compare_answers(region, gold_answer or "", gold_exe_ans=gold_exe_ans)
+        return bool(v.strict_correct), bool(v.semantic_correct), bool(v.format_compliant)
+
+    think_strict, think_sem, _ = _eval_region(think_region)
+    final_strict, final_sem, final_fmt = _eval_region(final_region)
+    protocol_complete = bool((not has_open or has_close) and not truncated and final_fmt)
+
+    return {
+        "has_think_open": has_open,
+        "has_think_close": has_close,
+        "truncated": bool(truncated),
+        "protocol_complete": protocol_complete,
+        "think_region_strict_correct": think_strict,
+        "think_region_answer_correct": think_sem,
+        "final_region_strict_correct": final_strict,
+        "final_region_semantic_correct": final_sem,
+        "final_region_format_compliant": final_fmt,
+        "any_region_semantic_correct": bool(final_sem or think_sem),
+    }
+
+
+def evaluate_reasoning_style_comparable(
+    raw_output: str,
+    table: Any,
+    prompt_text: str,
+    gold_answer: str | float | int,
+    gold_exe_ans: str | float | int | None = None,
+    truncated: bool = False,
+    gen_tokens: int = 0,
+) -> dict[str, Any]:
+    """Evaluate FinQA traces across DSL and natural-language reasoning fairly.
+
+    DSL-only structural metrics are reported as ``None`` (N/A) on non-DSL traces
+    so natural-language CoT responses are never penalized for lacking DSL syntax.
+    """
+    text = raw_output or ""
+    verdict = compare_answers(text, gold_answer, gold_exe_ans=gold_exe_ans)
+    dsl_diag = verify_generated_dsl_trace(
+        raw_output=text,
+        table=table,
+        prompt_text=prompt_text,
+        gold_answer=gold_answer,
+        gold_exe_ans=gold_exe_ans,
+    )
+
+    body_no_think = re.sub(r"</?think>", "", text)
+    body_no_answer = re.sub(r"<answer>.*?</answer>", "", body_no_think, flags=re.S).strip()
+
+    is_dsl = bool(dsl_diag.get("program_parsed"))
+    if is_dsl:
+        reasoning_style = "dsl"
+    elif len(body_no_answer) >= 24 or re.search(
+        r"(?:\b(?:step|calculate|first|then|therefore|thus|divide|subtract|multiply|add|ratio|percent|change)\b|[=+\-*/])",
+        body_no_answer,
+        flags=re.IGNORECASE,
+    ):
+        reasoning_style = "natural_language_cot"
+    elif verdict.format_compliant or verdict.semantic_status == "ok":
+        reasoning_style = "answer_only"
+    else:
+        reasoning_style = "other"
+
+    if is_dsl:
+        ev_flag = dsl_diag.get("operands_grounded_in_input")
+        prompt_grounding = (1.0 if ev_flag else 0.0) if ev_flag is not None else None
+        dsl_step_acc = dsl_diag.get("step_accuracy")
+        dsl_exec_acc = dsl_diag.get("execution_correct")
+        dsl_ans_prog = dsl_diag.get("answer_program_consistent")
+        dsl_ev_ground = prompt_grounding
+    else:
+        # Shared evidence-overlap check for NL traces (descriptive only)
+        prompt_nums = _extract_numeric_tokens(prompt_text)
+        body_nums = _extract_numeric_tokens(body_no_answer)
+        if body_nums and prompt_nums:
+            matched = sum(
+                1 for bn in body_nums if any(_close_numbers(bn, pn, rel_tol=1e-2, abs_tol=1e-3) for pn in prompt_nums)
+            )
+            prompt_grounding = matched / len(body_nums)
+        else:
+            prompt_grounding = None
+        dsl_step_acc = None
+        dsl_exec_acc = None
+        dsl_ans_prog = None
+        dsl_ev_ground = None
+
+    return {
+        "reasoning_style": reasoning_style,
+        "final_strict_correct": bool(verdict.strict_correct),
+        "final_semantic_correct": bool(verdict.semantic_correct),
+        "format_compliant": bool(verdict.format_compliant),
+        "truncated": bool(truncated),
+        "gen_tokens": int(gen_tokens),
+        "evidence_numbers_grounded_rate": prompt_grounding,
+        "dsl_parsed": is_dsl,
+        "dsl_step_accuracy": dsl_step_acc,
+        "dsl_execution_accuracy": dsl_exec_acc,
+        "dsl_answer_program_consistent": dsl_ans_prog,
+        "dsl_evidence_grounded_rate": dsl_ev_ground,
+    }
+

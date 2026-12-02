@@ -1,0 +1,58 @@
+# Frozen Stage 4A Config — E04b Fixed-Weight Self-Distillation (0.5*CE + 0.5*KL(T||S), aligned with E02/E04)
+status: frozen_stage4_e04b
+stage: stage4
+experiment_id: E04b
+run_name: stage4_e04b_kd05_d2_seed42
+
+model:
+  name_or_path: Qwen/Qwen3-1.7B
+  revision: 70d244cc86ccca08cf5af4e1e306ecf908b1ad5e
+  enable_thinking: false
+  dtype: fp16
+
+manifest_path: data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl
+output_dir: experiments/stage4_e04b_kd05_d2_seed42
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.0
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+training:
+  seed: 42
+  learning_rate: 5.0e-5
+  num_epochs: 2
+  max_seq_len: 2048
+  micro_batch_size: 1
+  grad_accum_steps: 8
+  warmup_ratio: 0.05
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  lr_scheduler_type: cosine
+  loss_reduction_policy: per_sample_mean_over_window
+  save_checkpoint_epochs:
+    - 0.5
+    - 1.0
+    - 1.5
+    - 2.0
+
+distillation:
+  kd_weight: 0.5
+  temperature: 1.0
+  chunk_size: 128
+
+evaluation:
+  max_new_tokens_non_thinking: 512
+  max_new_tokens_thinking: 1024
+  do_sample: false
+  batch_size: 8
+  merge_adapter_for_hf_eval: true
+  answer_tolerance: 1.0e-2

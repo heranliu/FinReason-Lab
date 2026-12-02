@@ -11,9 +11,10 @@ A controlled, reproducible research codebase studying supervised fine-tuning (an
 >   - `E00` Base: FinQA-200 Semantic `55.5%` | GSM8K-150 Semantic `83.3%` | GSM8K-30 Thinking `86.7%`
 >   - `E01` D1 SFT (`lr=5e-5`, ep2.0): FinQA `30.5%` | GSM8K `14.7%`
 >   - `E02` D2 SFT (`lr=5e-5`, ep2.0): FinQA **`65.0%`** | GSM8K `28.7%` (`27/30 = 90.0%` at Thinking 2048 tok; `32/200` right-answer-wrong-reasoning traces)
->   - `E05` LoRA Interp (`gamma={0.25, 0.50, 0.75}`): Non-monotonic midpoint collapse at `gamma=0.50` (`43.0%` FinQA / `42.7%` GSM8K); `0/5` satisfy joint criteria (`gamma=0.75` fallback only)
->   - `E03` D2 Low-LR SFT (`lr=2.5e-5`, ep2.0): FinQA `60.5%` | GSM8K `30.0%` (halving LR still collapses Non-Thinking math)
->   - **`E04` D2 Self-Distillation (`0.2 CE + 0.8 KL(T||S)`, `tau=1.0`, ep2.0):** FinQA **`60.0%`** (`R_finqa = 91.0%`) | GSM8K **`84.0%`** (`R_gsm8k = 92.8%`) | GSM8K-30 Thinking **`86.7%`** | MMLU-50 **`66.0%`** (`50/50` match to base)
+>   - `E05` LoRA Interp (`gamma={0.25, 0.50, 0.75}`): Non-monotonic midpoint collapse at `gamma=0.50` (`43.0%` FinQA / `42.7%` GSM8K); `0/5` satisfy aggregate non-degradation criteria (`gamma=0.75` fallback only; `R_gsm8k = 38.4%`)
+>   - `E03` D2 Low-LR SFT (`lr=2.5e-5`, ep2.0): FinQA `60.5%` | GSM8K `30.0%` (`R_gsm8k = 34.4%` — halving LR still collapses Non-Thinking math)
+>   - **`E04` D2 Self-Distillation (`0.2 CE + 0.8 KL(T||S)`, `tau=1.0`, ep2.0, non-dominated Pareto candidate):** FinQA **`60.0%`** (`R_finqa = 91.0%`) | GSM8K **`84.0%`** (`R_gsm8k = 92.8%`, `100.8%` relative accuracy ratio vs `E00`) | GSM8K-30 Thinking **`86.7%`** | MMLU-50 **`66.0%`** (`50/50` match to base)
+>   - **Stage 4 P0 Audit:** Boundary-aware Thinking & NL-vs-DSL comparable protocol saved in [p0_protocol_correction_report.md](reports/stage4/p0_protocol_correction_report.md)
 
 ## Repository Structure
 
