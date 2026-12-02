@@ -59,6 +59,8 @@ def _build_payload_tar(tar_path: Path, phase: str) -> None:
     if phase == "e04b_eval_full":
         include_files.append(e04b_dir / "run_metadata.json")
         include_dirs.append(e04b_dir / "checkpoint_step_250")
+        if (e04b_dir / "evals").exists():
+            include_dirs.append(e04b_dir / "evals")
     elif phase == "e04b_mid_and_conflict":
         include_files.append(e04b_dir / "run_metadata.json")
         for ck in ("checkpoint_step_62", "checkpoint_step_125", "checkpoint_step_188", "checkpoint_step_250"):
