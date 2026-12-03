@@ -14,7 +14,10 @@ A controlled, reproducible research codebase studying supervised fine-tuning (an
 >   - `E05` LoRA Interp (`gamma={0.25, 0.50, 0.75}`): Non-monotonic midpoint collapse at `gamma=0.50` (`43.0%` FinQA / `42.7%` GSM8K); `0/5` satisfy aggregate non-degradation criteria (`gamma=0.75` fallback only; `R_gsm8k = 38.4%`)
 >   - `E03` D2 Low-LR SFT (`lr=2.5e-5`, ep2.0): FinQA `60.5%` | GSM8K `30.0%` (`R_gsm8k = 34.4%` — halving LR still collapses Non-Thinking math)
 >   - **`E04` D2 Self-Distillation (`0.2 CE + 0.8 KL(T||S)`, `tau=1.0`, ep2.0, non-dominated Pareto candidate):** FinQA **`60.0%`** (`R_finqa = 91.0%`) | GSM8K **`84.0%`** (`R_gsm8k = 92.8%`, `100.8%` relative accuracy ratio vs `E00`) | GSM8K-30 Thinking **`86.7%`** | MMLU-50 **`66.0%`** (`50/50` match to base)
->   - **Stage 4 P0 Audit:** Boundary-aware Thinking & NL-vs-DSL comparable protocol saved in [p0_protocol_correction_report.md](reports/stage4/p0_protocol_correction_report.md)
+>   - **Stage 4 (`E04b`, Stage 4B, Stage 4C.1 & P0 Protocol Audit):** Detailed in [stage4_summary.md](reports/stage4/stage4_summary.md), [p0_protocol_correction_report.md](reports/stage4/p0_protocol_correction_report.md), and [pareto_stage4.png](reports/stage4/pareto_stage4.png):
+>     - `E04b` (`0.5 CE + 0.5 KL(T||S)`): FinQA-200 `61.0%` (`10%` DSL / `90%` NL-CoT, `R_finqa = 80.2%`) | GSM8K-150 `76.0%` (`-8.0 pp` vs `E04`, `R_gsm8k = 85.6%`) | FinQA-50 Thinking `44.0%` | MMLU-50 `64.0%`
+>     - Stage 4B (`4x3` Conditioned Reasoning, n=50): `E02` remains format-locked to DSL (`50/50`) under `P1` NL prompt (`68%`), while `E04b` (`56%`, `50/50` NL-CoT) and `E04` (`46%`, `50/50` NL-CoT) steer cleanly
+>     - Stage 4C.1 (1,000 D2 / 72,123 tokens): Teacher conflict concentrates on `dsl_operator` (`c_t = 12.117`) and `structure_marker` (`4.614`), vs `final_answer` (`0.746`, `p_T = 0.936`)
 
 ## Repository Structure
 
@@ -26,6 +29,7 @@ FinReason-Lab/
     stage1_e02_d2.yaml                # Frozen Stage 1 E02 (D2 Program-derived Reasoning) 2-epoch config
     stage2_e03_lowlr.yaml             # Frozen Stage 2 E03 (D2 Low-LR 2.5e-5) 2-epoch config
     stage3_e04_kd.yaml                # Frozen Stage 3 E04 (D2 Self-Distillation 0.2 CE + 0.8 KL) 2-epoch config
+    stage4_e04b_kd05.yaml             # Frozen Stage 4A E04b (0.5 CE + 0.5 KL) 2-epoch config
   docs/
     research_plan_v1_final.md         # Frozen V1.0-final research protocol
     colab_quickstart.md               # Colab GPU runbook for Stage 0 G0 validation
@@ -53,7 +57,8 @@ FinReason-Lab/
     stage0/                           # Stage 0 audit, rescore report, compute ledger, profile, budget
     stage1/                           # P0 defect fix report, P1 merge benchmark, E00 baselines, Stage 1 summary
     stage2_3/                         # Stage 1 diagnostics report, Stage 2-3 summary, metrics JSON, Pareto PNG
-  tests/                              # 24 unit & tiny-Qwen3 integration tests
+    stage4/                           # P0 boundary/NL-vs-DSL audit, Stage 4A/4B/4C.1 reports, Pareto PNG
+  tests/                              # 26 unit & tiny-Qwen3 integration tests
 ```
 
 ## Quickstart (Local CPU Verification)
