@@ -1,0 +1,680 @@
+{
+  "status": "completed",
+  "task_type": "mmlu_loglik",
+  "backend": "hf",
+  "git_sha": "uncommitted_or_no_git",
+  "source_tree_sha256": "f44bd0a4dcf3051d36d0a29150c43ab633c3307ce6937757800a260932bd5f21",
+  "model_name_or_path": "Qwen/Qwen3-1.7B",
+  "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+  "adapter_dir": "experiments/stage4_e04b_kd05_d2_seed42/checkpoint_step_250",
+  "adapter_hash": "80449b9fe59655e0b7e5f256756573aa7b28bc87cb04207a814821bd29727378",
+  "adapter_merged": true,
+  "split": "validation",
+  "single_token_candidates": true,
+  "length_normalized": true,
+  "n_total": 50,
+  "n_correct": 32,
+  "accuracy": 0.64,
+  "per_subject_accuracy": {
+    "high_school_biology": 0.7,
+    "high_school_world_history": 0.8,
+    "conceptual_physics": 0.6,
+    "computer_security": 0.5,
+    "logical_fallacies": 0.6
+  },
+  "cold_start_sec": 8.206342760000098,
+  "eval_time_sec": 39.87251491100005,
+  "peak_vram_mb": 6489.72412109375,
+  "results": [
+    {
+      "id": "mmlu_val:high_school_biology:0",
+      "subject": "high_school_biology",
+      "pred_letter": "A",
+      "gold_letter": "A",
+      "correct": true,
+      "scores": [
+        -0.0047189537435770035,
+        -6.129718780517578,
+        -8.207843780517578,
+        -6.129718780517578
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_biology:1",
+      "subject": "high_school_biology",
+      "pred_letter": "C",
+      "gold_letter": "C",
+      "correct": true,
+      "scores": [
+        -4.960594654083252,
+        -5.210594654083252,
+        -0.5230947136878967,
+        -0.9293447136878967
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_biology:2",
+      "subject": "high_school_biology",
+      "pred_letter": "B",
+      "gold_letter": "D",
+      "correct": false,
+      "scores": [
+        -1.0566704273223877,
+        -0.8847954273223877,
+        -1.9160454273223877,
+        -2.3847954273223877
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_biology:3",
+      "subject": "high_school_biology",
+      "pred_letter": "C",
+      "gold_letter": "C",
+      "correct": true,
+      "scores": [
+        -8.250585556030273,
+        -8.531835556030273,
+        -0.0005855038180015981,
+        -9.031835556030273
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_biology:4",
+      "subject": "high_school_biology",
+      "pred_letter": "B",
+      "gold_letter": "B",
+      "correct": true,
+      "scores": [
+        -10.953415870666504,
+        -0.00029047083808109164,
+        -12.453415870666504,
+        -8.265915870666504
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_biology:5",
+      "subject": "high_school_biology",
+      "pred_letter": "A",
+      "gold_letter": "C",
+      "correct": false,
+      "scores": [
+        -0.8288257718086243,
+        -1.1725757122039795,
+        -2.3757007122039795,
+        -1.8288257122039795
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_biology:6",
+      "subject": "high_school_biology",
+      "pred_letter": "D",
+      "gold_letter": "D",
+      "correct": true,
+      "scores": [
+        -3.5630743503570557,
+        -1.5005743503570557,
+        -1.6724493503570557,
+        -0.5786992907524109
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_biology:7",
+      "subject": "high_school_biology",
+      "pred_letter": "B",
+      "gold_letter": "B",
+      "correct": true,
+      "scores": [
+        -6.361330032348633,
+        -0.00195526541210711,
+        -10.095705032348633,
+        -8.705080032348633
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_biology:8",
+      "subject": "high_school_biology",
+      "pred_letter": "A",
+      "gold_letter": "D",
+      "correct": false,
+      "scores": [
+        -0.10699033737182617,
+        -2.731990337371826,
+        -4.169490337371826,
+        -3.872615337371826
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_biology:9",
+      "subject": "high_school_biology",
+      "pred_letter": "D",
+      "gold_letter": "D",
+      "correct": true,
+      "scores": [
+        -8.29737377166748,
+        -8.50049877166748,
+        -10.34424877166748,
+        -0.0004986473359167576
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_world_history:0",
+      "subject": "high_school_world_history",
+      "pred_letter": "D",
+      "gold_letter": "D",
+      "correct": true,
+      "scores": [
+        -3.484344244003296,
+        -10.187469482421875,
+        -11.062469482421875,
+        -0.03121926449239254
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_world_history:1",
+      "subject": "high_school_world_history",
+      "pred_letter": "C",
+      "gold_letter": "C",
+      "correct": true,
+      "scores": [
+        -2.5102992057800293,
+        -2.1665492057800293,
+        -0.38529932498931885,
+        -2.0884242057800293
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_world_history:2",
+      "subject": "high_school_world_history",
+      "pred_letter": "B",
+      "gold_letter": "B",
+      "correct": true,
+      "scores": [
+        -7.485039234161377,
+        -0.0006642519147135317,
+        -11.000664710998535,
+        -9.938164710998535
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_world_history:3",
+      "subject": "high_school_world_history",
+      "pred_letter": "A",
+      "gold_letter": "A",
+      "correct": true,
+      "scores": [
+        -0.002169043058529496,
+        -7.486544132232666,
+        -8.158418655395508,
+        -6.642794132232666
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_world_history:4",
+      "subject": "high_school_world_history",
+      "pred_letter": "B",
+      "gold_letter": "B",
+      "correct": true,
+      "scores": [
+        -7.407961845397949,
+        -0.0017118098912760615,
+        -7.907961845397949,
+        -7.392336845397949
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_world_history:5",
+      "subject": "high_school_world_history",
+      "pred_letter": "C",
+      "gold_letter": "A",
+      "correct": false,
+      "scores": [
+        -2.8118133544921875,
+        -4.8899383544921875,
+        -0.10868846625089645,
+        -3.3430633544921875
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_world_history:6",
+      "subject": "high_school_world_history",
+      "pred_letter": "D",
+      "gold_letter": "D",
+      "correct": true,
+      "scores": [
+        -1.950770378112793,
+        -2.982020378112793,
+        -6.372645378112793,
+        -0.2163953334093094
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_world_history:7",
+      "subject": "high_school_world_history",
+      "pred_letter": "B",
+      "gold_letter": "B",
+      "correct": true,
+      "scores": [
+        -5.613251209259033,
+        -0.0038761973846703768,
+        -9.457000732421875,
+        -9.941375732421875
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_world_history:8",
+      "subject": "high_school_world_history",
+      "pred_letter": "A",
+      "gold_letter": "C",
+      "correct": false,
+      "scores": [
+        -0.06528282910585403,
+        -3.3309078216552734,
+        -3.6746578216552734,
+        -6.205907821655273
+      ]
+    },
+    {
+      "id": "mmlu_val:high_school_world_history:9",
+      "subject": "high_school_world_history",
+      "pred_letter": "A",
+      "gold_letter": "A",
+      "correct": true,
+      "scores": [
+        -0.0003738896339200437,
+        -10.172248840332031,
+        -8.078498840332031,
+        -11.109748840332031
+      ]
+    },
+    {
+      "id": "mmlu_val:conceptual_physics:0",
+      "subject": "conceptual_physics",
+      "pred_letter": "A",
+      "gold_letter": "A",
+      "correct": true,
+      "scores": [
+        -0.004074843134731054,
+        -7.238450050354004,
+        -6.894700050354004,
+        -6.097825050354004
+      ]
+    },
+    {
+      "id": "mmlu_val:conceptual_physics:1",
+      "subject": "conceptual_physics",
+      "pred_letter": "B",
+      "gold_letter": "D",
+      "correct": false,
+      "scores": [
+        -3.7089602947235107,
+        -0.708960235118866,
+        -5.083960056304932,
+        -0.740210235118866
+      ]
+    },
+    {
+      "id": "mmlu_val:conceptual_physics:2",
+      "subject": "conceptual_physics",
+      "pred_letter": "C",
+      "gold_letter": "C",
+      "correct": true,
+      "scores": [
+        -7.7201972007751465,
+        -9.001446723937988,
+        -0.001446987851522863,
+        -7.0483222007751465
+      ]
+    },
+    {
+      "id": "mmlu_val:conceptual_physics:3",
+      "subject": "conceptual_physics",
+      "pred_letter": "A",
+      "gold_letter": "C",
+      "correct": false,
+      "scores": [
+        -0.4068170487880707,
+        -3.8443169593811035,
+        -1.188067078590393,
+        -4.8443169593811035
+      ]
+    },
+    {
+      "id": "mmlu_val:conceptual_physics:4",
+      "subject": "conceptual_physics",
+      "pred_letter": "A",
+      "gold_letter": "A",
+      "correct": true,
+      "scores": [
+        -0.2803875803947449,
+        -1.7803876399993896,
+        -6.9835124015808105,
+        -2.5928876399993896
+      ]
+    },
+    {
+      "id": "mmlu_val:conceptual_physics:5",
+      "subject": "conceptual_physics",
+      "pred_letter": "A",
+      "gold_letter": "A",
+      "correct": true,
+      "scores": [
+        -0.001167211914435029,
+        -7.938667297363281,
+        -7.376167297363281,
+        -8.844917297363281
+      ]
+    },
+    {
+      "id": "mmlu_val:conceptual_physics:6",
+      "subject": "conceptual_physics",
+      "pred_letter": "C",
+      "gold_letter": "D",
+      "correct": false,
+      "scores": [
+        -4.212137699127197,
+        -4.743387699127197,
+        -0.11838790774345398,
+        -2.4308879375457764
+      ]
+    },
+    {
+      "id": "mmlu_val:conceptual_physics:7",
+      "subject": "conceptual_physics",
+      "pred_letter": "B",
+      "gold_letter": "C",
+      "correct": false,
+      "scores": [
+        -8.282111167907715,
+        -0.0008612737292423844,
+        -7.657111167907715,
+        -9.016486167907715
+      ]
+    },
+    {
+      "id": "mmlu_val:conceptual_physics:8",
+      "subject": "conceptual_physics",
+      "pred_letter": "C",
+      "gold_letter": "C",
+      "correct": true,
+      "scores": [
+        -6.125768661499023,
+        -7.438268661499023,
+        -0.09451887756586075,
+        -2.4382688999176025
+      ]
+    },
+    {
+      "id": "mmlu_val:conceptual_physics:9",
+      "subject": "conceptual_physics",
+      "pred_letter": "A",
+      "gold_letter": "A",
+      "correct": true,
+      "scores": [
+        -0.012791606597602367,
+        -5.512791633605957,
+        -5.122166633605957,
+        -5.950291633605957
+      ]
+    },
+    {
+      "id": "mmlu_val:computer_security:0",
+      "subject": "computer_security",
+      "pred_letter": "D",
+      "gold_letter": "B",
+      "correct": false,
+      "scores": [
+        -4.79625940322876,
+        -2.1712594032287598,
+        -2.4525094032287598,
+        -0.23375938832759857
+      ]
+    },
+    {
+      "id": "mmlu_val:computer_security:1",
+      "subject": "computer_security",
+      "pred_letter": "D",
+      "gold_letter": "D",
+      "correct": true,
+      "scores": [
+        -2.1679749488830566,
+        -2.0429749488830566,
+        -1.6210999488830566,
+        -0.5898499488830566
+      ]
+    },
+    {
+      "id": "mmlu_val:computer_security:2",
+      "subject": "computer_security",
+      "pred_letter": "D",
+      "gold_letter": "D",
+      "correct": true,
+      "scores": [
+        -4.933866024017334,
+        -5.433866024017334,
+        -8.027615547180176,
+        -0.011990965344011784
+      ]
+    },
+    {
+      "id": "mmlu_val:computer_security:3",
+      "subject": "computer_security",
+      "pred_letter": "B",
+      "gold_letter": "A",
+      "correct": false,
+      "scores": [
+        -1.2810293436050415,
+        -1.0154043436050415,
+        -1.7341543436050415,
+        -1.7029043436050415
+      ]
+    },
+    {
+      "id": "mmlu_val:computer_security:4",
+      "subject": "computer_security",
+      "pred_letter": "D",
+      "gold_letter": "D",
+      "correct": true,
+      "scores": [
+        -3.988299608230591,
+        -7.16017484664917,
+        -10.347674369812012,
+        -0.019549665972590446
+      ]
+    },
+    {
+      "id": "mmlu_val:computer_security:5",
+      "subject": "computer_security",
+      "pred_letter": "D",
+      "gold_letter": "C",
+      "correct": false,
+      "scores": [
+        -3.28117036819458,
+        -3.10929536819458,
+        -0.8436704277992249,
+        -0.7186704277992249
+      ]
+    },
+    {
+      "id": "mmlu_val:computer_security:6",
+      "subject": "computer_security",
+      "pred_letter": "A",
+      "gold_letter": "B",
+      "correct": false,
+      "scores": [
+        -0.6557108759880066,
+        -0.8119608759880066,
+        -3.6869609355926514,
+        -4.483835697174072
+      ]
+    },
+    {
+      "id": "mmlu_val:computer_security:7",
+      "subject": "computer_security",
+      "pred_letter": "C",
+      "gold_letter": "C",
+      "correct": true,
+      "scores": [
+        -7.891172885894775,
+        -9.188048362731934,
+        -0.0005479741375893354,
+        -9.672423362731934
+      ]
+    },
+    {
+      "id": "mmlu_val:computer_security:8",
+      "subject": "computer_security",
+      "pred_letter": "C",
+      "gold_letter": "C",
+      "correct": true,
+      "scores": [
+        -3.5107834339141846,
+        -4.3857831954956055,
+        -0.6982834339141846,
+        -0.7764084339141846
+      ]
+    },
+    {
+      "id": "mmlu_val:computer_security:9",
+      "subject": "computer_security",
+      "pred_letter": "D",
+      "gold_letter": "C",
+      "correct": false,
+      "scores": [
+        -1.625386118888855,
+        -2.6878862380981445,
+        -1.234761118888855,
+        -0.812886118888855
+      ]
+    },
+    {
+      "id": "mmlu_val:logical_fallacies:0",
+      "subject": "logical_fallacies",
+      "pred_letter": "B",
+      "gold_letter": "A",
+      "correct": false,
+      "scores": [
+        -2.811237096786499,
+        -0.23311205208301544,
+        -1.936237096786499,
+        -5.65498685836792
+      ]
+    },
+    {
+      "id": "mmlu_val:logical_fallacies:1",
+      "subject": "logical_fallacies",
+      "pred_letter": "B",
+      "gold_letter": "B",
+      "correct": true,
+      "scores": [
+        -14.48437786102295,
+        -3.2186455882765586e-06,
+        -13.87500286102295,
+        -13.64062786102295
+      ]
+    },
+    {
+      "id": "mmlu_val:logical_fallacies:2",
+      "subject": "logical_fallacies",
+      "pred_letter": "B",
+      "gold_letter": "B",
+      "correct": true,
+      "scores": [
+        -12.07817268371582,
+        -4.8040190449682996e-05,
+        -10.43754768371582,
+        -11.34379768371582
+      ]
+    },
+    {
+      "id": "mmlu_val:logical_fallacies:3",
+      "subject": "logical_fallacies",
+      "pred_letter": "A",
+      "gold_letter": "D",
+      "correct": false,
+      "scores": [
+        -0.06667088717222214,
+        -6.441670894622803,
+        -5.785420894622803,
+        -2.8166708946228027
+      ]
+    },
+    {
+      "id": "mmlu_val:logical_fallacies:4",
+      "subject": "logical_fallacies",
+      "pred_letter": "C",
+      "gold_letter": "C",
+      "correct": true,
+      "scores": [
+        -6.330081939697266,
+        -9.408206939697266,
+        -0.00195693108253181,
+        -9.439456939697266
+      ]
+    },
+    {
+      "id": "mmlu_val:logical_fallacies:5",
+      "subject": "logical_fallacies",
+      "pred_letter": "A",
+      "gold_letter": "A",
+      "correct": true,
+      "scores": [
+        -0.00038389943074434996,
+        -8.281634330749512,
+        -10.344134330749512,
+        -9.297259330749512
+      ]
+    },
+    {
+      "id": "mmlu_val:logical_fallacies:6",
+      "subject": "logical_fallacies",
+      "pred_letter": "B",
+      "gold_letter": "B",
+      "correct": true,
+      "scores": [
+        -7.8915839195251465,
+        -0.0009586982196196914,
+        -10.516583442687988,
+        -7.5009589195251465
+      ]
+    },
+    {
+      "id": "mmlu_val:logical_fallacies:7",
+      "subject": "logical_fallacies",
+      "pred_letter": "A",
+      "gold_letter": "C",
+      "correct": false,
+      "scores": [
+        -0.5785057544708252,
+        -4.703505516052246,
+        -8.281630516052246,
+        -0.8441307544708252
+      ]
+    },
+    {
+      "id": "mmlu_val:logical_fallacies:8",
+      "subject": "logical_fallacies",
+      "pred_letter": "A",
+      "gold_letter": "A",
+      "correct": true,
+      "scores": [
+        -0.0025100174825638533,
+        -6.002510070800781,
+        -11.080635070800781,
+        -11.205635070800781
+      ]
+    },
+    {
+      "id": "mmlu_val:logical_fallacies:9",
+      "subject": "logical_fallacies",
+      "pred_letter": "A",
+      "gold_letter": "D",
+      "correct": false,
+      "scores": [
+        -0.11610443145036697,
+        -4.600479602813721,
+        -3.4129793643951416,
+        -2.7098543643951416
+      ]
+    }
+  ]
+}

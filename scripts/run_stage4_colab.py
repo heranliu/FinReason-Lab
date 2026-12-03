@@ -132,17 +132,20 @@ def _eval_full_suite(run_dir: Path, cfg_path: str, ckpt_label: str, adapter_dir:
     for fname, subcmd, manifest, extra_flags, max_tok, bsz in jobs:
         out_p = eval_dir / fname
         if force or not _already_done(out_p):
+            split_name = "validation" if subcmd == "eval-mmlu" else "dev"
             cmd = [
                 subcmd,
                 "--config", cfg_path,
                 "--manifest", manifest,
                 "--output", str(out_p),
-                "--split", "dev",
+                "--split", split_name,
                 "--adapter-dir", str(adapter_dir),
                 "--merge-adapter",
                 *extra_flags,
             ]
-            if subcmd != "eval-mmlu":
+            if subcmd == "eval-mmlu":
+                cmd.extend(["--fewshot-dev-path", "data/manifests/stage0/mmlu_nonfin_fewshot_dev.json"])
+            else:
                 cmd.extend(["--max-new-tokens", max_tok, "--batch-size", bsz])
             _run_cli(cmd)
 

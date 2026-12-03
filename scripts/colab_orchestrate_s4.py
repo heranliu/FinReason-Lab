@@ -162,31 +162,33 @@ subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e",
 
 env = dict(os.environ)
 env["PYTHONUNBUFFERED"] = "1"
-proc = subprocess.Popen(
-    [sys.executable, "-u", "scripts/run_stage4_colab.py", "--phase", "{phase}"],
-    stdout=subprocess.PIPE,
-    stderr=subprocess.STDOUT,
-    text=True,
-    bufsize=1,
-    env=env,
-)
-assert proc.stdout is not None
-for line in proc.stdout:
-    print(line, end="", flush=True)
-rc = proc.wait()
+rc = -1
+try:
+    proc = subprocess.Popen(
+        [sys.executable, "-u", "scripts/run_stage4_colab.py", "--phase", "{phase}"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+        env=env,
+    )
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        print(line, end="", flush=True)
+    rc = proc.wait()
+finally:
+    rep_tar = Path("/content/stage4_{phase}_reports.tar.gz")
+    with tarfile.open(rep_tar, "w:gz") as tf:
+        for root_name in ("reports/stage4", "experiments/stage4_e04b_kd05_d2_seed42"):
+            rp = workdir / root_name
+            if not rp.exists():
+                continue
+            for p in sorted(rp.rglob("*")):
+                if p.is_file() and (p.suffix in (".json", ".jsonl", ".md", ".csv") or p.name.endswith(".partial.jsonl")):
+                    tf.add(p, arcname=str(p.relative_to(workdir)))
+    print(f"[remote] Packed reports archive: {{rep_tar.stat().st_size / 1024:.1f}} KB", flush=True)
 if rc != 0:
     raise RuntimeError(f"run_stage4_colab.py failed with exit code {{rc}}")
-
-rep_tar = Path("/content/stage4_{phase}_reports.tar.gz")
-with tarfile.open(rep_tar, "w:gz") as tf:
-    for root_name in ("reports/stage4", "experiments/stage4_e04b_kd05_d2_seed42"):
-        rp = workdir / root_name
-        if not rp.exists():
-            continue
-        for p in sorted(rp.rglob("*")):
-            if p.is_file() and p.suffix in (".json", ".jsonl", ".md", ".csv"):
-                tf.add(p, arcname=str(p.relative_to(workdir)))
-print(f"[remote] Packed reports archive: {{rep_tar.stat().st_size / 1024:.1f}} KB", flush=True)
 
 if "{phase}" == "e04b_train":
     rp = workdir / "experiments/stage4_e04b_kd05_d2_seed42"
