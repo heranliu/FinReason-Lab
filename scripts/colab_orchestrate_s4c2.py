@@ -113,12 +113,11 @@ def _build_payload_tar(tar_path: Path, phase: str) -> None:
     print(f"[pack] Created {tar_path} ({size_mb:.2f} MB) for phase={phase}", flush=True)
 
 
-def _write_remote_driver(driver_path: Path, phase: str) -> None:
+def _write_remote_driver(driver_path: Path, phase: str, eval_subset: str = "all", setup_env: bool = True) -> None:
     run_sub = RUN_SUBDIRS.get(phase, "experiments/stage4c2_e04s_d2_seed42")
-    code = f'''
-import os, subprocess, sys, tarfile
-from pathlib import Path
-
+    setup_block = ""
+    if setup_env:
+        setup_block = '''
 part0 = Path("/content/payload.tar.gz.part0")
 if part0.exists():
     parts = sorted(Path("/content").glob("payload.tar.gz.part*"), key=lambda p: int(p.name.split("part")[-1]))
@@ -126,7 +125,7 @@ if part0.exists():
         for pf in parts:
             out_f.write(pf.read_bytes())
             pf.unlink()
-    print(f"[remote] Reassembled {{len(parts)}} payload chunks cleanly.", flush=True)
+    print(f"[remote] Reassembled {len(parts)} payload chunks cleanly.", flush=True)
 
 workdir = Path("/content/FinReason-Lab")
 workdir.mkdir(parents=True, exist_ok=True)
@@ -145,13 +144,24 @@ subprocess.run(
     check=True,
 )
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", "."], check=True)
+'''
+    else:
+        setup_block = '''
+workdir = Path("/content/FinReason-Lab")
+os.chdir(workdir)
+'''
 
+    extra_cli = f', "--eval-subset", "{eval_subset}"' if phase.endswith("_eval") else ""
+    code = f'''
+import os, subprocess, sys, tarfile
+from pathlib import Path
+{setup_block}
 env = dict(os.environ)
 env["PYTHONUNBUFFERED"] = "1"
 rc = -1
 try:
     proc = subprocess.Popen(
-        [sys.executable, "-u", "scripts/run_stage4c2_colab.py", "--phase", "{phase}"],
+        [sys.executable, "-u", "scripts/run_stage4c2_colab.py", "--phase", "{phase}"{extra_cli}],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -190,7 +200,7 @@ if "{phase}" in ("e04s_train", "e04m_train", "e04r_train"):
                     tf.add(p, arcname=str(p.relative_to(workdir)))
         print(f"[remote] Packed {{ck_name}}: {{ad_tar.stat().st_size / (1024*1024):.2f}} MB", flush=True)
 
-print("[remote] Phase {phase} completed cleanly.", flush=True)
+print("[remote] Phase {phase} ({eval_subset}) completed cleanly.", flush=True)
 '''
     driver_path.write_text(code.strip() + "\n", encoding="utf-8")
 
@@ -316,22 +326,71 @@ def main() -> None:
                     _run_colab(["stop", "-s", session_name], check=False, timeout=60)
                     time.sleep(wait_s)
             _upload_with_retry(session_name, payload_tar, "/content/payload.tar.gz")
-            exec_res = _run_colab(["exec", "-s", session_name, "--timeout", "0", "-f", str(driver_py)])
+            if args.phase.endswith("_eval"):
+                import json as _json
+                ev_dir = REPO_ROOT / RUN_SUBDIRS[args.phase] / "evals" / "ep2p0_step250"
+                core_done = all(
+                    (ev_dir / fn).exists()
+                    and _json.loads((ev_dir / fn).read_text(encoding="utf-8")).get("status") == "completed"
+                    for fn in ("finqa_dev_200.json", "gsm8k_dev_150.json")
+                )
+                exec_steps = [("think_cond", True)] if core_done else [("core", True), ("think_cond", False)]
+            else:
+                exec_steps = [("all", True)]
+            for sub_name, do_setup in exec_steps:
+                drv = tmp_path / f"driver_{args.phase}_{sub_name}.py"
+                _write_remote_driver(drv, args.phase, eval_subset=sub_name, setup_env=do_setup)
+                try:
+                    exec_res = _run_colab(["exec", "-s", session_name, "--timeout", "0", "-f", str(drv)])
+                except subprocess.CalledProcessError as exec_exc:
+                    print(f"[warn] Exec failed on {sub_name} ({exec_exc}); attempting partial output rescue...", flush=True)
+                    rescue_py = tmp_path / f"rescue_{args.phase}_{sub_name}.py"
+                    run_sub = RUN_SUBDIRS.get(args.phase, "experiments/stage4c2_e04s_d2_seed42")
+                    rescue_tar_rem = f"/content/stage4c2_{args.phase}_rescue.tar.gz"
+                    rescue_py.write_text(
+                        f'''
+import tarfile
+from pathlib import Path
+workdir = Path("/content/FinReason-Lab")
+out_tar = Path("{rescue_tar_rem}")
+with tarfile.open(out_tar, "w:gz") as tf:
+    for root_name in ("reports/stage4c2", "{run_sub}"):
+        rp = workdir / root_name
+        if not rp.exists():
+            continue
+        for p in sorted(rp.rglob("*")):
+            if p.is_file() and (p.suffix in (".json", ".jsonl", ".md", ".csv") or p.name.endswith(".partial.jsonl")):
+                tf.add(p, arcname=str(p.relative_to(workdir)))
+print("RESCUE_PACKED", out_tar.stat().st_size, flush=True)
+'''.strip()
+                        + "\n",
+                        encoding="utf-8",
+                    )
+                    try:
+                        _run_colab(["exec", "-s", session_name, "--timeout", "120", "-f", str(rescue_py)])
+                        rescue_local = tmp_path / f"stage4c2_{args.phase}_{sub_name}_rescue.tar.gz"
+                        _download_with_retry_or_b64(session_name, rescue_tar_rem, rescue_local, tmp_path, allow_b64_fallback=True)
+                        with tarfile.open(rescue_local, "r:gz") as tf:
+                            tf.extractall(REPO_ROOT)
+                        print(f"[rescue] Extracted partial results into {REPO_ROOT}", flush=True)
+                    except Exception as r_err:
+                        print(f"[warn] Partial rescue unavailable: {r_err}", flush=True)
+                    raise exec_exc
 
-            rep_local = tmp_path / f"stage4c2_{args.phase}_reports.tar.gz"
-            _download_with_retry_or_b64(
-                session_name,
-                f"/content/stage4c2_{args.phase}_reports.tar.gz",
-                rep_local,
-                tmp_path,
-                allow_b64_fallback=True,
-            )
-            with tarfile.open(rep_local, "r:gz") as tf:
-                tf.extractall(REPO_ROOT)
-            print(f"[local] Extracted Stage 4C.2 reports/evals into {REPO_ROOT}", flush=True)
+                rep_local = tmp_path / f"stage4c2_{args.phase}_{sub_name}_reports.tar.gz"
+                _download_with_retry_or_b64(
+                    session_name,
+                    f"/content/stage4c2_{args.phase}_reports.tar.gz",
+                    rep_local,
+                    tmp_path,
+                    allow_b64_fallback=True,
+                )
+                with tarfile.open(rep_local, "r:gz") as tf:
+                    tf.extractall(REPO_ROOT)
+                print(f"[local] Extracted Stage 4C.2 reports ({sub_name}) into {REPO_ROOT}", flush=True)
 
-            if f"run_stage4c2_colab.py failed with exit code" in exec_res.stdout:
-                raise RuntimeError(f"Remote execution failed for phase={args.phase}; partial reports extracted.")
+                if "run_stage4c2_colab.py failed with exit code" in exec_res.stdout:
+                    raise RuntimeError(f"Remote execution failed for phase={args.phase} ({sub_name}); partial reports extracted.")
 
             if args.phase in ("e04s_train", "e04m_train", "e04r_train"):
                 run_sub = RUN_SUBDIRS[args.phase]

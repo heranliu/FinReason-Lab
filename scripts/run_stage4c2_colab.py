@@ -350,17 +350,25 @@ def _helper_eval_cond(cfg_path: Path, manifest_path: Path, out_path: Path, adapt
     )
 
 
-def _eval_s4c2_suite(run_dir: Path, cfg_path: str, force: bool = False) -> None:
+def _eval_s4c2_suite(
+    run_dir: Path,
+    cfg_path: str,
+    force: bool = False,
+    subset: str = "all",
+) -> None:
     adapter_dir = run_dir / "checkpoint_step_250"
     eval_dir = run_dir / "evals" / "ep2p0_step250"
     eval_dir.mkdir(parents=True, exist_ok=True)
 
-    jobs = [
+    core_jobs = [
         ("finqa_dev_200.json", "evaluate", "data/manifests/stage1/finqa_dev_quick_200.jsonl", [], "512", "8"),
         ("gsm8k_dev_150.json", "eval-gsm8k", "data/manifests/stage1/gsm8k_dev_quick_150.jsonl", [], "512", "8"),
+    ]
+    think_jobs = [
         ("finqa_dev_50_thinking.json", "evaluate", "data/manifests/stage0/finqa_stage0_dev_50.jsonl", ["--enable-thinking"], "1024", "4"),
         ("gsm8k_dev_30_thinking.json", "eval-gsm8k", str(GSM_30_MANIFEST), ["--enable-thinking"], "1024", "4"),
     ]
+    jobs = core_jobs if subset == "core" else (think_jobs if subset == "think_cond" else (core_jobs + think_jobs))
     for fname, subcmd, manifest, extra_flags, max_tok, bsz in jobs:
         out_p = eval_dir / fname
         if force or not _already_done(out_p):
@@ -379,24 +387,26 @@ def _eval_s4c2_suite(run_dir: Path, cfg_path: str, force: bool = False) -> None:
                 ]
             )
 
-    for p_tag, p_text in [("cond50_P1_nl_math.json", PROMPT_P1_NL), ("cond50_P2_dsl_spec.json", PROMPT_P2_DSL)]:
-        out_p = eval_dir / p_tag
-        if force or not _already_done(out_p):
-            _run_self(
-                [
-                    "--helper", "eval-finqa-cond",
-                    "--helper-cfg", cfg_path,
-                    "--helper-manifest", str(COND_50_MANIFEST),
-                    "--helper-output", str(out_p),
-                    "--helper-adapter", str(adapter_dir),
-                    "--helper-sys-prompt", p_text,
-                ]
-            )
+    if subset in ("all", "think_cond"):
+        for p_tag, p_text in [("cond50_P1_nl_math.json", PROMPT_P1_NL), ("cond50_P2_dsl_spec.json", PROMPT_P2_DSL)]:
+            out_p = eval_dir / p_tag
+            if force or not _already_done(out_p):
+                _run_self(
+                    [
+                        "--helper", "eval-finqa-cond",
+                        "--helper-cfg", cfg_path,
+                        "--helper-manifest", str(COND_50_MANIFEST),
+                        "--helper-output", str(out_p),
+                        "--helper-adapter", str(adapter_dir),
+                        "--helper-sys-prompt", p_text,
+                    ]
+                )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Stage 4C.2 Colab T4 Runner")
     parser.add_argument("--phase", choices=PHASES, default=None)
+    parser.add_argument("--eval-subset", choices=["all", "core", "think_cond"], default="all")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--helper", choices=["e04s-smoke", "weight-dist", "eval-finqa-cond"], default=None)
     parser.add_argument("--helper-cfg", type=Path, default=None)
@@ -433,17 +443,17 @@ def main() -> None:
         if args.force or not _already_done(dist_out):
             _run_self(["--helper", "weight-dist", "--helper-cfg", E04S_CFG, "--helper-output", str(dist_out)])
     elif args.phase == "e04s_eval":
-        _eval_s4c2_suite(E04S_DIR, E04S_CFG, force=args.force)
+        _eval_s4c2_suite(E04S_DIR, E04S_CFG, force=args.force, subset=args.eval_subset)
     elif args.phase == "e04m_train":
         if args.force or not (E04M_DIR / "run_metadata.json").exists():
             _run_cli(["train-kd", "--config", E04M_CFG, "--manifest", str(TRAIN_D2_MANIFEST), "--output-dir", str(E04M_DIR)])
     elif args.phase == "e04m_eval":
-        _eval_s4c2_suite(E04M_DIR, E04M_CFG, force=args.force)
+        _eval_s4c2_suite(E04M_DIR, E04M_CFG, force=args.force, subset=args.eval_subset)
     elif args.phase == "e04r_train":
         if args.force or not (E04R_DIR / "run_metadata.json").exists():
             _run_cli(["train-kd", "--config", E04R_CFG, "--manifest", str(TRAIN_D2_MANIFEST), "--output-dir", str(E04R_DIR)])
     elif args.phase == "e04r_eval":
-        _eval_s4c2_suite(E04R_DIR, E04R_CFG, force=args.force)
+        _eval_s4c2_suite(E04R_DIR, E04R_CFG, force=args.force, subset=args.eval_subset)
 
     print(f"\n=== Stage 4C.2 phase={args.phase} completed cleanly! ===", flush=True)
 
