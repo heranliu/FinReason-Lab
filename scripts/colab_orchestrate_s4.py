@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -24,21 +25,43 @@ PHASES = [
 ]
 
 
-def _run_colab(args: list[str], stream: bool = True, check: bool = True) -> subprocess.CompletedProcess[str]:
+def _run_colab(
+    args: list[str],
+    stream: bool = True,
+    check: bool = True,
+    timeout: int | None = None,
+) -> subprocess.CompletedProcess[str]:
     cmd = [COLAB_EXE, "--auth", "oauth2", *args]
     print(f"\n[colab] $ {' '.join(cmd)}", flush=True)
     if stream:
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        timed_out = False
+
+        def _kill_on_timeout() -> None:
+            nonlocal timed_out
+            timed_out = True
+            print(f"\n[warn] Command exceeded {timeout}s timeout; terminating subprocess...", flush=True)
+            proc.kill()
+
+        timer = threading.Timer(float(timeout), _kill_on_timeout) if timeout is not None else None
+        if timer is not None:
+            timer.start()
         out_lines: list[str] = []
         assert proc.stdout is not None
-        for line in proc.stdout:
-            print(line, end="", flush=True)
-            out_lines.append(line)
-        rc = proc.wait()
+        try:
+            for line in proc.stdout:
+                print(line, end="", flush=True)
+                out_lines.append(line)
+            rc = proc.wait()
+        finally:
+            if timer is not None:
+                timer.cancel()
+        if timed_out and rc == 0:
+            rc = 124
         if check and rc != 0:
             raise subprocess.CalledProcessError(rc, cmd, output="".join(out_lines))
         return subprocess.CompletedProcess(cmd, rc, stdout="".join(out_lines), stderr="")
-    res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=check)
+    res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=check, timeout=timeout)
     if res.stdout:
         print(res.stdout, end="", flush=True)
     if res.stderr:
@@ -291,19 +314,19 @@ def main() -> None:
         _write_remote_driver(driver_py, args.phase)
 
         t0 = time.perf_counter()
-        backoffs = [30, 60, 90]
+        backoffs = [30]
         try:
-            for new_attempt in range(1, 5):
+            for new_attempt in range(1, 3):
                 _cleanup_orphaned_assignments()
                 try:
-                    _run_colab(["new", "--gpu", "T4", "-s", session_name])
+                    _run_colab(["new", "--gpu", "T4", "-s", session_name], timeout=240)
                     break
-                except subprocess.CalledProcessError:
-                    if new_attempt == 4:
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                    if new_attempt == 2:
                         raise
                     wait_s = backoffs[new_attempt - 1]
-                    print(f"[warn] colab new attempt {new_attempt}/4 failed, retrying in {wait_s}s...", flush=True)
-                    _run_colab(["stop", "-s", session_name], check=False)
+                    print(f"[warn] colab new attempt {new_attempt}/2 failed/timed out, retrying in {wait_s}s...", flush=True)
+                    _run_colab(["stop", "-s", session_name], check=False, timeout=60)
                     time.sleep(wait_s)
             _upload_with_retry(session_name, payload_tar, "/content/payload.tar.gz")
             try:
