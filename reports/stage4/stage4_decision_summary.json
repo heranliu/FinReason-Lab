@@ -1,0 +1,83 @@
+{
+  "E04b_retention_finqa200": {
+    "n_common": 200,
+    "A11_preserved": 89,
+    "A10_forgotten": 22,
+    "A01_gained": 33,
+    "A00_both_wrong": 56,
+    "base_acc": 0.555,
+    "model_acc": 0.61,
+    "per_item_retention_rate": 0.8018,
+    "relative_accuracy_ratio": 1.0991
+  },
+  "E04b_retention_gsm8k150": {
+    "n_common": 150,
+    "A11_preserved": 107,
+    "A10_forgotten": 18,
+    "A01_gained": 7,
+    "A00_both_wrong": 18,
+    "base_acc": 0.8333,
+    "model_acc": 0.76,
+    "per_item_retention_rate": 0.856,
+    "relative_accuracy_ratio": 0.912
+  },
+  "E04b_thinking_finqa50": {
+    "path": "experiments/stage4_e04b_kd05_d2_seed42/evals/ep2p0_step250/finqa_dev_50_thinking.json",
+    "task_type": "finqa",
+    "n_total": 50,
+    "legacy_semantic_accuracy": 0.44,
+    "has_think_open_rate": 1.0,
+    "has_think_close_rate": 0.6,
+    "truncation_rate": 0.44,
+    "protocol_complete_rate": 0.54,
+    "think_region_answer_correct_rate": 0.1,
+    "final_region_strict_correct_rate": 0.42,
+    "final_region_semantic_correct_rate": 0.42,
+    "any_region_semantic_correct_rate": 0.44
+  },
+  "E04b_thinking_gsm8k30": {
+    "path": "experiments/stage4_e04b_kd05_d2_seed42/evals/ep2p0_step250/gsm8k_dev_30_thinking.json",
+    "task_type": "gsm8k",
+    "n_total": 30,
+    "legacy_semantic_accuracy": 0.7667,
+    "has_think_open_rate": 1.0,
+    "has_think_close_rate": 0.8,
+    "truncation_rate": 0.2333,
+    "protocol_complete_rate": 0.7667,
+    "think_region_answer_correct_rate": 0.2667,
+    "final_region_strict_correct_rate": 0.7667,
+    "final_region_semantic_correct_rate": 0.7667,
+    "any_region_semantic_correct_rate": 0.8
+  },
+  "E04b_finqa200_comparable": {
+    "path": "experiments/stage4_e04b_kd05_d2_seed42/evals/ep2p0_step250/finqa_dev_200.json",
+    "n_total": 200,
+    "final_strict_accuracy": 0.6,
+    "final_semantic_accuracy": 0.61,
+    "format_compliance_rate": 0.92,
+    "truncation_rate": 0.01,
+    "mean_gen_tokens": 142.19,
+    "mean_evidence_grounding_rate": 0.577,
+    "style_counts": {
+      "dsl": 20,
+      "natural_language_cot": 180,
+      "answer_only": 0,
+      "other": 0
+    },
+    "style_shares": {
+      "dsl": 0.1,
+      "natural_language_cot": 0.9,
+      "answer_only": 0.0,
+      "other": 0.0
+    },
+    "dsl_subset_n": 20,
+    "dsl_subset_semantic_acc": 0.75,
+    "dsl_step_accuracy": 0.3917,
+    "dsl_execution_accuracy": 0.75,
+    "dsl_answer_program_consistent": 0.9,
+    "nl_cot_subset_n": 180,
+    "nl_cot_subset_semantic_acc": 0.5944
+  },
+  "E04b_mmlu50_match_to_e00": 49,
+  "E04b_mmlu50_retention": 0.9697
+}
