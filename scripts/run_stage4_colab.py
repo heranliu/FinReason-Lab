@@ -520,10 +520,10 @@ def _run_stage4b_cond(force: bool = False) -> None:
     cells_dir.mkdir(parents=True, exist_ok=True)
 
     models: list[tuple[str, str, Path | None, Path]] = [
-        ("E00", "configs/stage1_e01.yaml", None, Path("reports/stage1/e00/finqa_dev_200_zeroshot.json")),
+        ("E00", "configs/stage1_e01_d1.yaml", None, Path("reports/stage1/e00/finqa_dev_200_zeroshot.json")),
         (
             "E02",
-            "configs/stage1_e02.yaml",
+            "configs/stage1_e02_d2.yaml",
             Path("experiments/stage1_e02_d2_seed42/checkpoint_step_250"),
             Path("experiments/stage1_e02_d2_seed42/evals/ep2p0_step250/finqa_dev_200.json"),
         ),
