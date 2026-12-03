@@ -1,0 +1,19 @@
+{
+  "status": "completed",
+  "all_invariants_passed": true,
+  "standalone_vs_disable_adapter_max_diff_before": 0.0,
+  "standalone_vs_disable_adapter_max_diff_after": 0.0,
+  "non_lora_grads_count": 0,
+  "lora_grads_count": 392,
+  "teacher_surprise_requires_grad": false,
+  "lambda_t_requires_grad": false,
+  "chunk128_vs_chunk1024_loss_diff": 0.0,
+  "sample_total_loss": 4.581821441650391,
+  "sample_ce_loss": 5.750705718994141,
+  "sample_kd_loss": 0.0,
+  "sample_effective_kd_weight": 0.6235294342041016,
+  "sample_high_conflict_tokens": 10,
+  "sample_num_valid_tokens": 34,
+  "lora_delta_norm_after_1step": 0.1751729310790868,
+  "peak_vram_mb": 3911.5
+}
