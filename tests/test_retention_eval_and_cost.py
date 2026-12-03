@@ -237,3 +237,113 @@ def test_partial_eval_cache_load(tmp_path: Path) -> None:
     loaded = _load_partial_eval_items(partial, {"a": "k1", "b": "k2"})
     assert list(loaded.keys()) == ["a"]
 
+
+def test_conflict_aware_sft_effective_lambda_accounting_and_resume(tmp_path: Path) -> None:
+    from transformers import Qwen3Config, Qwen3ForCausalLM
+    from finreason_lab.data import save_jsonl
+    from finreason_lab.sft import TrainConfig, run_sft
+    from tests.test_losses_and_distill import DummyTokenizer
+
+    tok = DummyTokenizer(vocab_size=64)
+    manifest = tmp_path / "train_varlen.jsonl"
+    # Variable target lengths to test sample-mean vs global-token-mean lambda divergence + resume parity
+    rows = [
+        {"id": "short_1", "prompt": "A is 10", "target": "<answer>10</answer>"},
+        {"id": "long_1", "prompt": "B is 20 and 5", "target": "Step 0: add(20, 5) = 25 Step 1: multiply(#0, 2) = 50 <answer>50</answer>"},
+        {"id": "short_2", "prompt": "C is 30", "target": "<answer>30</answer>"},
+        {"id": "long_2", "prompt": "D is 40 and 8", "target": "Step 0: subtract(40, 8) = 32 Step 1: divide(#0, 2) = 16 <answer>16</answer>"},
+    ]
+    save_jsonl(manifest, rows)
+
+    cfg_model = Qwen3Config(
+        vocab_size=64, hidden_size=32, intermediate_size=64, num_hidden_layers=2,
+        num_attention_heads=4, num_key_value_heads=2, head_dim=8, max_position_embeddings=128,
+    )
+    torch.manual_seed(17)
+    base_full = Qwen3ForCausalLM(cfg_model)
+    init_state = {k: v.clone() for k, v in base_full.state_dict().items()}
+
+    # 1. Conflict-aware SFT with grad_accum_steps=2 and checkpoints at 1.0 & 2.0 epochs
+    cfg_full = TrainConfig(
+        run_name="e04s_tiny_full",
+        model_name_or_path="tiny",
+        model_revision="local",
+        manifest_path=str(manifest),
+        output_dir=str(tmp_path / "e04s_full"),
+        seed=42,
+        micro_batch_size=1,
+        grad_accum_steps=2,
+        num_epochs=2,
+        lora_r=4,
+        lora_alpha=8,
+        use_kd=True,
+        kd_mode="conflict_aware",
+        kd_surprise_threshold=1.07576,
+        kd_high_conflict_weight=0.2,
+        kd_low_conflict_weight=0.8,
+        kd_chunk_size=4,
+        save_checkpoint_epochs=[1.0, 2.0],
+    )
+    meta_full = run_sft(cfg_full, model_override=base_full, tokenizer_override=tok, verify_reload=False)
+    assert meta_full["steps"] == 4
+    assert 0.2 <= meta_full["effective_kd_weight_sample_mean"] <= 0.8
+    assert 0.2 <= meta_full["effective_kd_weight_global_token"] <= 0.8
+
+    # Resume from epoch 1.0 checkpoint matches uninterrupted E04s run identically
+    base_res = Qwen3ForCausalLM(cfg_model)
+    base_res.load_state_dict(init_state)
+    cfg_res = TrainConfig(
+        run_name="e04s_tiny_res",
+        model_name_or_path="tiny",
+        model_revision="local",
+        manifest_path=str(manifest),
+        output_dir=str(tmp_path / "e04s_res"),
+        seed=42,
+        micro_batch_size=1,
+        grad_accum_steps=2,
+        num_epochs=2,
+        lora_r=4,
+        lora_alpha=8,
+        use_kd=True,
+        kd_mode="conflict_aware",
+        kd_surprise_threshold=1.07576,
+        kd_high_conflict_weight=0.2,
+        kd_low_conflict_weight=0.8,
+        kd_chunk_size=4,
+        save_checkpoint_epochs=[2.0],
+        resume_from_checkpoint=meta_full["intermediate_checkpoints"][0]["path"],
+    )
+    meta_res = run_sft(cfg_res, model_override=base_res, tokenizer_override=tok, verify_reload=False)
+    assert meta_res["final_loss"] == pytest.approx(meta_full["final_loss"], rel=1e-5, abs=1e-6)
+    assert meta_res["effective_kd_weight_sample_mean"] == pytest.approx(meta_full["effective_kd_weight_sample_mean"], rel=1e-6)
+    assert meta_res["effective_kd_weight_global_token"] == pytest.approx(meta_full["effective_kd_weight_global_token"], rel=1e-6)
+
+    # 2. Random-permuted mode (E04r) preserves exact per-sample & global high/low weights when seed is deterministic
+    base_perm = Qwen3ForCausalLM(cfg_model)
+    base_perm.load_state_dict(init_state)
+    cfg_perm = TrainConfig(
+        run_name="e04r_tiny",
+        model_name_or_path="tiny",
+        model_revision="local",
+        manifest_path=str(manifest),
+        output_dir=str(tmp_path / "e04r"),
+        seed=42,
+        micro_batch_size=1,
+        grad_accum_steps=2,
+        num_epochs=2,
+        lora_r=4,
+        lora_alpha=8,
+        use_kd=True,
+        kd_mode="random_permuted",
+        kd_surprise_threshold=1.07576,
+        kd_high_conflict_weight=0.2,
+        kd_low_conflict_weight=0.8,
+        kd_permute_seed=42,
+        kd_chunk_size=4,
+        save_checkpoint_epochs=[2.0],
+    )
+    meta_perm = run_sft(cfg_perm, model_override=base_perm, tokenizer_override=tok, verify_reload=False)
+    assert meta_perm["high_conflict_token_fraction"] == pytest.approx(meta_full["high_conflict_token_fraction"], rel=1e-5)
+    assert meta_perm["effective_kd_weight_sample_mean"] == pytest.approx(meta_full["effective_kd_weight_sample_mean"], rel=1e-5)
+
+

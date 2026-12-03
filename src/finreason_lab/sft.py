@@ -22,7 +22,11 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, get_cosine_schedul
 
 from finreason_lab.data import build_non_thinking_example, load_jsonl, sha256_file
 from finreason_lab.distill import compute_lora_delta_norm, teacher_forward_logits
-from finreason_lab.losses import masked_cross_entropy, self_distillation_loss
+from finreason_lab.losses import (
+    conflict_aware_self_distillation_loss,
+    masked_cross_entropy,
+    self_distillation_loss,
+)
 
 
 @dataclass
@@ -61,6 +65,11 @@ class TrainConfig:
     kd_weight: float = 0.8
     kd_temperature: float = 1.0
     kd_chunk_size: int = 512
+    kd_mode: str = "fixed"
+    kd_surprise_threshold: float = 1.07576
+    kd_high_conflict_weight: float = 0.2
+    kd_low_conflict_weight: float = 0.8
+    kd_permute_seed: int = 42
     dtype: str = "auto"
     loss_reduction_policy: str = "per_sample_mean_over_window"
     save_checkpoint_fractions: list[float] = field(default_factory=lambda: [0.5, 1.0])
@@ -107,6 +116,11 @@ class TrainConfig:
             kd_weight=float(d["kd_weight"]),
             kd_temperature=float(d["temperature"]),
             kd_chunk_size=int(d["chunk_size"]),
+            kd_mode=str(d.get("kd_mode", "fixed")),
+            kd_surprise_threshold=float(d.get("surprise_threshold", 1.07576)),
+            kd_high_conflict_weight=float(d.get("high_conflict_weight", 0.2)),
+            kd_low_conflict_weight=float(d.get("low_conflict_weight", 0.8)),
+            kd_permute_seed=int(d.get("permute_seed", 42)),
             dtype=str(m.get("dtype", "auto")),
             loss_reduction_policy=str(t.get("loss_reduction_policy", "per_sample_mean_over_window")),
             save_checkpoint_fractions=[float(x) for x in ckpt_fracs],
@@ -267,6 +281,7 @@ def _save_training_checkpoint(
     skipped_optimizer_steps: int,
     step_logs: list[dict[str, Any]],
     saved_checkpoints: list[dict[str, Any]],
+    kd_stats_state: dict[str, float | int] | None = None,
 ) -> None:
     """Save adapter weights alongside full optimizer, scheduler, GradScaler, RNG, and position state."""
     ckpt_dir.mkdir(parents=True, exist_ok=True)
@@ -286,6 +301,7 @@ def _save_training_checkpoint(
         "rng_state_cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
         "step_logs": step_logs,
         "saved_checkpoints": saved_checkpoints,
+        "kd_stats_state": kd_stats_state or {},
     }
     torch.save(state, ckpt_dir / "trainer_state.pt")
 
@@ -386,6 +402,15 @@ def run_sft(
     skipped_optimizer_steps = 0
     step_logs: list[dict[str, Any]] = []
     saved_checkpoints: list[dict[str, Any]] = []
+    kd_stats: dict[str, float | int] = {
+        "sum_batch_lambda": 0.0,
+        "sum_tok_lambda": 0.0,
+        "sum_high_conflict_tokens": 0,
+        "sum_batch_high_frac": 0.0,
+        "sum_surprise_tok": 0.0,
+        "total_valid_tokens_seen": 0,
+        "total_batches_seen": 0,
+    }
 
     if resume_dir is not None:
         state_file = resume_dir / "trainer_state.pt"
@@ -404,6 +429,8 @@ def run_sft(
         skipped_optimizer_steps = int(ckpt_state.get("skipped_optimizer_steps", 0))
         step_logs = list(ckpt_state.get("step_logs", []))
         saved_checkpoints = list(ckpt_state.get("saved_checkpoints", []))
+        if ckpt_state.get("kd_stats_state"):
+            kd_stats.update(ckpt_state["kd_stats_state"])
         random.setstate(ckpt_state["rng_state_python"])
         torch.set_rng_state(ckpt_state["rng_state_torch"])
         if torch.cuda.is_available() and ckpt_state.get("rng_state_cuda") is not None:
@@ -432,6 +459,10 @@ def run_sft(
             accum_kd = 0.0
             accum_total = 0.0
             accum_tokens = 0
+            accum_batch_lambda = 0.0
+            accum_tok_lambda = 0.0
+            accum_high_tokens = 0
+            accum_surprise_tok = 0.0
             micro_in_step = 0
 
             for batch_idx, batch in enumerate(loader):
@@ -446,18 +477,40 @@ def run_sft(
                     with torch.amp.autocast("cuda", dtype=torch_dtype, enabled=(use_fp16_amp or use_bf16_amp)):
                         teacher_logits = teacher_forward_logits(model, input_ids=input_ids, attention_mask=attention_mask)
                         student_out = model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
-                        loss_out = self_distillation_loss(
-                            student_logits=student_out.logits,
-                            teacher_logits=teacher_logits,
-                            labels=labels,
-                            kd_weight=config.kd_weight,
-                            temperature=config.kd_temperature,
-                            chunk_size=config.kd_chunk_size,
-                        )
+                        if config.kd_mode in ("conflict_aware", "random_permuted"):
+                            perm_gen = None
+                            if config.kd_mode == "random_permuted":
+                                perm_gen = torch.Generator(device="cpu").manual_seed(
+                                    int(config.kd_permute_seed) + epoch * 100000 + batch_idx
+                                )
+                            loss_out = conflict_aware_self_distillation_loss(
+                                student_logits=student_out.logits,
+                                teacher_logits=teacher_logits,
+                                labels=labels,
+                                threshold=config.kd_surprise_threshold,
+                                high_conflict_weight=config.kd_high_conflict_weight,
+                                low_conflict_weight=config.kd_low_conflict_weight,
+                                temperature=config.kd_temperature,
+                                chunk_size=config.kd_chunk_size,
+                                random_permute=(config.kd_mode == "random_permuted"),
+                                permute_generator=perm_gen,
+                            )
+                        else:
+                            loss_out = self_distillation_loss(
+                                student_logits=student_out.logits,
+                                teacher_logits=teacher_logits,
+                                labels=labels,
+                                kd_weight=config.kd_weight,
+                                temperature=config.kd_temperature,
+                                chunk_size=config.kd_chunk_size,
+                            )
                     loss = loss_out.total_loss
                     ce_val = float(loss_out.ce_loss.detach().item())
                     kd_val = float(loss_out.kd_loss.detach().item())
                     valid_toks = loss_out.num_valid_tokens
+                    eff_lam = float(loss_out.effective_kd_weight) if loss_out.effective_kd_weight is not None else float(config.kd_weight)
+                    hi_toks = int(loss_out.high_conflict_tokens or 0)
+                    mean_sur = float(loss_out.mean_teacher_surprise or 0.0)
                     del teacher_logits, student_out, loss_out
                 else:
                     with torch.amp.autocast("cuda", dtype=torch_dtype, enabled=(use_fp16_amp or use_bf16_amp)):
@@ -465,6 +518,9 @@ def run_sft(
                         loss, valid_toks = masked_cross_entropy(student_out.logits, labels)
                     ce_val = float(loss.detach().item())
                     kd_val = 0.0
+                    eff_lam = 0.0
+                    hi_toks = 0
+                    mean_sur = 0.0
                     del student_out
 
                 is_last_batch = batch_idx == (num_batches - 1)
@@ -480,6 +536,18 @@ def run_sft(
                 accum_kd += kd_val
                 accum_total += float(loss.detach().item())
                 accum_tokens += valid_toks
+                accum_batch_lambda += eff_lam
+                accum_tok_lambda += eff_lam * valid_toks
+                accum_high_tokens += hi_toks
+                accum_surprise_tok += mean_sur * valid_toks
+
+                kd_stats["sum_batch_lambda"] = float(kd_stats["sum_batch_lambda"]) + eff_lam
+                kd_stats["sum_tok_lambda"] = float(kd_stats["sum_tok_lambda"]) + eff_lam * valid_toks
+                kd_stats["sum_high_conflict_tokens"] = int(kd_stats["sum_high_conflict_tokens"]) + hi_toks
+                kd_stats["sum_batch_high_frac"] = float(kd_stats["sum_batch_high_frac"]) + (hi_toks / max(1, valid_toks))
+                kd_stats["sum_surprise_tok"] = float(kd_stats["sum_surprise_tok"]) + mean_sur * valid_toks
+                kd_stats["total_valid_tokens_seen"] = int(kd_stats["total_valid_tokens_seen"]) + valid_toks
+                kd_stats["total_batches_seen"] = int(kd_stats["total_batches_seen"]) + 1
 
                 if (batch_idx + 1) % config.grad_accum_steps == 0 or is_last_batch:
                     if use_fp16_amp:
@@ -513,6 +581,10 @@ def run_sft(
                         "loss": accum_total / micro_in_step,
                         "ce_loss": accum_ce / micro_in_step,
                         "kd_loss": accum_kd / micro_in_step,
+                        "effective_kd_weight_step_sample_mean": accum_batch_lambda / micro_in_step,
+                        "effective_kd_weight_step_token_mean": (accum_tok_lambda / accum_tokens) if accum_tokens > 0 else 0.0,
+                        "high_conflict_token_fraction_step": (accum_high_tokens / accum_tokens) if accum_tokens > 0 else 0.0,
+                        "mean_teacher_surprise_step": (accum_surprise_tok / accum_tokens) if accum_tokens > 0 else 0.0,
                         "grad_norm": grad_norm,
                         "lr": float(scheduler.get_last_lr()[0]),
                         "supervised_tokens_step": accum_tokens,
@@ -557,10 +629,12 @@ def run_sft(
                             skipped_optimizer_steps=skipped_optimizer_steps,
                             step_logs=step_logs,
                             saved_checkpoints=saved_checkpoints,
+                            kd_stats_state=dict(kd_stats),
                         )
 
                     accum_ce = accum_kd = accum_total = 0.0
-                    accum_tokens = 0
+                    accum_batch_lambda = accum_tok_lambda = accum_surprise_tok = 0.0
+                    accum_tokens = accum_high_tokens = 0
                     micro_in_step = 0
 
     wall_time = time.perf_counter() - t0
@@ -648,6 +722,31 @@ def run_sft(
         "final_loss": step_logs[-1]["loss"] if step_logs else None,
         "final_ce_loss": step_logs[-1]["ce_loss"] if step_logs else None,
         "final_kd_loss": step_logs[-1]["kd_loss"] if step_logs else None,
+        "effective_kd_weight_sample_mean": (
+            float(kd_stats["sum_batch_lambda"]) / int(kd_stats["total_batches_seen"])
+            if int(kd_stats["total_batches_seen"]) > 0
+            else None
+        ),
+        "effective_kd_weight_global_token": (
+            float(kd_stats["sum_tok_lambda"]) / int(kd_stats["total_valid_tokens_seen"])
+            if int(kd_stats["total_valid_tokens_seen"]) > 0
+            else None
+        ),
+        "high_conflict_token_fraction": (
+            int(kd_stats["sum_high_conflict_tokens"]) / int(kd_stats["total_valid_tokens_seen"])
+            if int(kd_stats["total_valid_tokens_seen"]) > 0
+            else None
+        ),
+        "high_conflict_sample_mean_fraction": (
+            float(kd_stats["sum_batch_high_frac"]) / int(kd_stats["total_batches_seen"])
+            if int(kd_stats["total_batches_seen"]) > 0
+            else None
+        ),
+        "mean_teacher_surprise_global_token": (
+            float(kd_stats["sum_surprise_tok"]) / int(kd_stats["total_valid_tokens_seen"])
+            if int(kd_stats["total_valid_tokens_seen"]) > 0
+            else None
+        ),
         "wall_time_sec": wall_time,
         "tokens_per_sec": (dataset.total_non_pad_tokens * config.num_epochs) / max(wall_time, 1e-6),
         "peak_vram_mb": peak_vram_mb,

@@ -15,9 +15,9 @@ A controlled, reproducible research codebase studying supervised fine-tuning (an
 >   - `E03` D2 Low-LR SFT (`lr=2.5e-5`, ep2.0): FinQA `60.5%` | GSM8K `30.0%` (`R_gsm8k = 34.4%` — halving LR still collapses Non-Thinking math)
 >   - **`E04` D2 Self-Distillation (`0.2 CE + 0.8 KL(T||S)`, `tau=1.0`, ep2.0, non-dominated Pareto candidate):** FinQA **`60.0%`** (`R_finqa = 91.0%`) | GSM8K **`84.0%`** (`R_gsm8k = 92.8%`, `100.8%` relative accuracy ratio vs `E00`) | GSM8K-30 Thinking **`86.7%`** | MMLU-50 **`66.0%`** (`50/50` match to base)
 >   - **Stage 4 (`E04b`, Stage 4B, Stage 4C.1 & P0 Protocol Audit):** Detailed in [stage4_summary.md](reports/stage4/stage4_summary.md), [p0_protocol_correction_report.md](reports/stage4/p0_protocol_correction_report.md), and [pareto_stage4.png](reports/stage4/pareto_stage4.png):
->     - `E04b` (`0.5 CE + 0.5 KL(T||S)`): FinQA-200 `61.0%` (`10%` DSL / `90%` NL-CoT, `R_finqa = 80.2%`) | GSM8K-150 `76.0%` (`-8.0 pp` vs `E04`, `R_gsm8k = 85.6%`) | FinQA-50 Thinking `44.0%` | MMLU-50 `64.0%`
->     - Stage 4B (`4x3` Conditioned Reasoning, n=50): `E02` remains format-locked to DSL (`50/50`) under `P1` NL prompt (`68%`), while `E04b` (`56%`, `50/50` NL-CoT) and `E04` (`46%`, `50/50` NL-CoT) steer cleanly
->     - Stage 4C.1 (1,000 D2 / 72,123 tokens): Teacher conflict concentrates on `dsl_operator` (`c_t = 12.117`) and `structure_marker` (`4.614`), vs `final_answer` (`0.746`, `p_T = 0.936`)
+>     - `E04b` (`0.5 CE + 0.5 KL(T||S)`): FinQA-200 `61.0%` (`10.0%` valid DSL / `90.0%` NL, `R_finqa = 80.2%`) | GSM8K-150 `76.0%` (`-8.0 pp` vs `E04`, `R_gsm8k = 85.6%`) | FinQA-50 Thinking `42.0%` final (`44.0%` any-region) | MMLU-50 `64.0%`
+>     - Stage 4B (`4x3` Conditioned Reasoning, n=50): `E02` remains format-locked to DSL (`50/50` attempted) under `P1` NL prompt (`68%`), while `E04b` (`56%`, `50/50` NL) and `E04` (`46%`, `50/50` NL) steer cleanly
+>     - Stage 4C.1 (1,000 D2 / 72,123 tokens): Teacher-forcing conditional surprise `c_t = -log p_T(y_t | x, y_<t)` concentrates on `dsl_operator` (`12.117`) and `structure_marker` (`4.614`), vs `final_answer` (`0.746`, `p_T = 0.936`)
 
 ## Repository Structure
 

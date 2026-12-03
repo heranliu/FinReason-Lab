@@ -1344,6 +1344,12 @@ def score_thinking_boundary_aware(
     }
 
 
+_DSL_ATTEMPT_RE = re.compile(
+    r"(?:^\s*Step\s+\d+\s*:|\b(?:add|subtract|multiply|divide|exp|greater|table_max|table_min|table_sum|table_average)\s*\()",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
 def evaluate_reasoning_style_comparable(
     raw_output: str,
     table: Any,
@@ -1353,10 +1359,13 @@ def evaluate_reasoning_style_comparable(
     truncated: bool = False,
     gen_tokens: int = 0,
 ) -> dict[str, Any]:
-    """Evaluate FinQA traces across DSL and natural-language reasoning fairly.
+    """Evaluate FinQA traces across 6 reasoning styles with separated DSL vs. NL metrics.
 
-    DSL-only structural metrics are reported as ``None`` (N/A) on non-DSL traces
-    so natural-language CoT responses are never penalized for lacking DSL syntax.
+    Categories: ``valid_dsl``, ``invalid_dsl_attempt``, ``natural_language_reasoning``,
+    ``mixed_reasoning``, ``answer_only``, ``other``.
+
+    DSL-only structural metrics are ``None`` (N/A) unless ``dsl_valid_parsed`` is True,
+    and NL number overlap is never merged with DSL operand grounding.
     """
     text = raw_output or ""
     verdict = compare_answers(text, gold_answer, gold_exe_ans=gold_exe_ans)
@@ -1371,42 +1380,72 @@ def evaluate_reasoning_style_comparable(
     body_no_think = re.sub(r"</?think>", "", text)
     body_no_answer = re.sub(r"<answer>.*?</answer>", "", body_no_think, flags=re.S).strip()
 
-    is_dsl = bool(dsl_diag.get("program_parsed"))
-    if is_dsl:
-        reasoning_style = "dsl"
-    elif len(body_no_answer) >= 24 or re.search(
-        r"(?:\b(?:step|calculate|first|then|therefore|thus|divide|subtract|multiply|add|ratio|percent|change)\b|[=+\-*/])",
-        body_no_answer,
-        flags=re.IGNORECASE,
-    ):
-        reasoning_style = "natural_language_cot"
+    dsl_valid_parsed = bool(dsl_diag.get("program_parsed"))
+    dsl_attempted = bool(
+        dsl_valid_parsed
+        or int(dsl_diag.get("num_steps", 0)) > 0
+        or _DSL_ATTEMPT_RE.search(body_no_answer) is not None
+    )
+
+    non_dsl_lines: list[str] = []
+    for raw_ln in body_no_answer.splitlines():
+        ln = raw_ln.strip()
+        if not ln or ln.lower() in {"reasoning:", "steps:", "step:", "solution:"}:
+            continue
+        if _DSL_STEP_LINE_RE.match(ln) or _DSL_ATTEMPT_RE.search(ln):
+            continue
+        non_dsl_lines.append(ln)
+    non_dsl_text = "\n".join(non_dsl_lines).strip()
+    has_substantial_nl = bool(
+        len(non_dsl_text) >= 24
+        or re.search(
+            r"(?:\b(?:step|calculate|first|then|therefore|thus|because|since|divide|subtract|multiply|add|ratio|percent|change|total|equals)\b|[=+\-*/])",
+            non_dsl_text,
+            flags=re.IGNORECASE,
+        )
+    )
+
+    if dsl_valid_parsed and not has_substantial_nl:
+        reasoning_style = "valid_dsl"
+    elif dsl_attempted and has_substantial_nl:
+        reasoning_style = "mixed_reasoning"
+    elif dsl_attempted:
+        reasoning_style = "invalid_dsl_attempt"
+    elif has_substantial_nl:
+        reasoning_style = "natural_language_reasoning"
     elif verdict.format_compliant or verdict.semantic_status == "ok":
         reasoning_style = "answer_only"
     else:
         reasoning_style = "other"
 
-    if is_dsl:
-        ev_flag = dsl_diag.get("operands_grounded_in_input")
-        prompt_grounding = (1.0 if ev_flag else 0.0) if ev_flag is not None else None
+    if dsl_valid_parsed:
         dsl_step_acc = dsl_diag.get("step_accuracy")
         dsl_exec_acc = dsl_diag.get("execution_correct")
         dsl_ans_prog = dsl_diag.get("answer_program_consistent")
-        dsl_ev_ground = prompt_grounding
+        dsl_operands_grounded = (
+            bool(dsl_diag.get("operands_grounded_in_input"))
+            if dsl_diag.get("operands_grounded_in_input") is not None
+            else None
+        )
     else:
-        # Shared evidence-overlap check for NL traces (descriptive only)
+        dsl_step_acc = None
+        dsl_exec_acc = None
+        dsl_ans_prog = None
+        dsl_operands_grounded = None
+
+    if reasoning_style in {"natural_language_reasoning", "mixed_reasoning", "invalid_dsl_attempt"}:
         prompt_nums = _extract_numeric_tokens(prompt_text)
-        body_nums = _extract_numeric_tokens(body_no_answer)
+        nl_target = non_dsl_text if non_dsl_text else body_no_answer
+        body_nums = _extract_numeric_tokens(nl_target)
         if body_nums and prompt_nums:
             matched = sum(
                 1 for bn in body_nums if any(_close_numbers(bn, pn, rel_tol=1e-2, abs_tol=1e-3) for pn in prompt_nums)
             )
-            prompt_grounding = matched / len(body_nums)
+            nl_number_overlap_rate = matched / len(body_nums)
         else:
-            prompt_grounding = None
-        dsl_step_acc = None
-        dsl_exec_acc = None
-        dsl_ans_prog = None
-        dsl_ev_ground = None
+            nl_number_overlap_rate = None
+    else:
+        nl_number_overlap_rate = None
 
     return {
         "reasoning_style": reasoning_style,
@@ -1415,11 +1454,14 @@ def evaluate_reasoning_style_comparable(
         "format_compliant": bool(verdict.format_compliant),
         "truncated": bool(truncated),
         "gen_tokens": int(gen_tokens),
-        "evidence_numbers_grounded_rate": prompt_grounding,
-        "dsl_parsed": is_dsl,
+        "dsl_attempted": dsl_attempted,
+        "dsl_valid_parsed": dsl_valid_parsed,
+        "dsl_parsed": dsl_valid_parsed,
+        "dsl_execution_correct_all": bool(dsl_valid_parsed and dsl_exec_acc is True),
         "dsl_step_accuracy": dsl_step_acc,
         "dsl_execution_accuracy": dsl_exec_acc,
         "dsl_answer_program_consistent": dsl_ans_prog,
-        "dsl_evidence_grounded_rate": dsl_ev_ground,
+        "dsl_operands_grounded_in_input": dsl_operands_grounded,
+        "nl_number_overlap_rate": nl_number_overlap_rate,
     }
 

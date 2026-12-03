@@ -23,17 +23,17 @@ All Stage 0–3 raw evaluation JSON files and prior scoring fields remain intact
 | Task14_E00_CoT_NT_512 | 30 | 0.0% | 0.0% | 0.0% | 23.3% | 0.0% | 23.3% | 86.7% | 86.7% | 86.7% |
 | Task14_E02_CoT_NT_512 | 30 | 0.0% | 0.0% | 3.3% | 56.7% | 0.0% | 6.7% | 6.7% | 6.7% | 6.7% |
 
-## 2. Comparable NL-vs-DSL Reasoning Audit on FinQA-200 (`evaluate_reasoning_style_comparable`)
+## 2. Comparable 6-Style Reasoning Audit on FinQA-200 (`evaluate_reasoning_style_comparable`)
 
-> Note: DSL-only metrics (`DSL Exec Acc`, `Ans-Prog Consist`) are reported strictly over the DSL-parsed subset and marked `N/A` when a model uses natural-language CoT or answer-only format (never treated as reasoning failure).
+> Note: DSL-only metrics (`DSL Exec Parsed`, `DSL Operands Grounded`) and NL number overlap (`NL Num Overlap`) are kept strictly separate and reported as `N/A` where inapplicable; non-DSL attempts are never treated as reasoning failures.
 
-| Model | N | Strict Acc | Semantic Acc | Format OK | DSL Share | NL-CoT Share | Ans-Only Share | DSL Exec Acc (on DSL subset) | Mean Tokens |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| E00_FinQA200 | 200 | 54.5% | 55.5% | 80.0% | 0.0% | 100.0% | 0.0% | N/A (n=0) | 149.6 |
-| E01_FinQA200_ep2 | 200 | 30.5% | 30.5% | 100.0% | 0.0% | 0.0% | 100.0% | N/A (n=0) | 10.5 |
-| E02_FinQA200_ep2 | 200 | 65.0% | 65.0% | 100.0% | 97.0% | 3.0% | 0.0% | 69.1% (n=194) | 70.6 |
-| E03_FinQA200_ep2 | 200 | 60.5% | 60.5% | 100.0% | 98.0% | 2.0% | 0.0% | 65.3% (n=196) | 70.9 |
-| E04_FinQA200_ep2 | 200 | 58.5% | 60.0% | 89.5% | 0.0% | 100.0% | 0.0% | N/A (n=0) | 151.8 |
+| Model | N | Strict | Semantic | Valid DSL | Invalid DSL Att. | Mixed | NL Reas. | Ans-Only | Other | DSL Att. Rate | DSL Exec (All / Parsed) | DSL Grounded | NL Num Overlap | Tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| E00_FinQA200 | 200 | 54.5% | 55.5% | 0.0% | 0.0% | 0.0% | 100.0% | 0.0% | 0.0% | 0.0% | 0.0% / N/A (n=0) | N/A | 76.8% | 149.6 |
+| E01_FinQA200_ep2 | 200 | 30.5% | 30.5% | 0.0% | 0.0% | 0.0% | 0.0% | 100.0% | 0.0% | 0.0% | 0.0% / N/A (n=0) | N/A | N/A | 10.5 |
+| E02_FinQA200_ep2 | 200 | 65.0% | 65.0% | 40.5% | 3.0% | 56.5% | 0.0% | 0.0% | 0.0% | 100.0% | 67.0% / 69.1% (n=194) | 97.4% | 6.4% | 70.6 |
+| E03_FinQA200_ep2 | 200 | 60.5% | 60.5% | 44.0% | 2.0% | 54.0% | 0.0% | 0.0% | 0.0% | 100.0% | 64.0% / 65.3% (n=196) | 95.9% | 6.5% | 70.9 |
+| E04_FinQA200_ep2 | 200 | 58.5% | 60.0% | 0.0% | 0.0% | 5.0% | 95.0% | 0.0% | 0.0% | 5.0% | 0.0% / N/A (n=0) | N/A | 73.4% | 151.8 |
 
 ## 3. Exact Per-Item Retention vs Relative Accuracy Ratio
 

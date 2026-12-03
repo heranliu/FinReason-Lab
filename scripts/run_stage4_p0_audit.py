@@ -90,11 +90,69 @@ def audit_thinking_file(rel_path: str, task_type: str, manifest: dict[str, dict[
     }
 
 
+STYLE_ORDER = (
+    "valid_dsl",
+    "invalid_dsl_attempt",
+    "mixed_reasoning",
+    "natural_language_reasoning",
+    "answer_only",
+    "other",
+)
+
+
+def aggregate_comparable_rows(eval_rows: list[dict[str, Any]], source_path: str = "") -> dict[str, Any]:
+    """Aggregate 6-class comparable FinQA metrics with separated DSL vs. NL faithfulness stats."""
+    n = len(eval_rows)
+    style_counts: dict[str, int] = {k: 0 for k in STYLE_ORDER}
+    for r in eval_rows:
+        st = r["reasoning_style"]
+        style_counts[st] = style_counts.get(st, 0) + 1
+
+    dsl_valid_rows = [row for row in eval_rows if row["dsl_valid_parsed"]]
+    nl_rows = [row for row in eval_rows if row["reasoning_style"] == "natural_language_reasoning"]
+    nl_overlap_vals = [row["nl_number_overlap_rate"] for row in eval_rows if row["nl_number_overlap_rate"] is not None]
+    dsl_ground_vals = [
+        (1.0 if row["dsl_operands_grounded_in_input"] else 0.0)
+        for row in dsl_valid_rows
+        if row["dsl_operands_grounded_in_input"] is not None
+    ]
+
+    def _cond_mean(sub: list[dict[str, Any]], key: str) -> float | None:
+        vals = [row[key] for row in sub if row[key] is not None]
+        if not vals:
+            return None
+        return round(sum(float(v) for v in vals) / len(vals), 4)
+
+    out: dict[str, Any] = {
+        "n_total": n,
+        "final_strict_accuracy": round(sum(1 for r in eval_rows if r["final_strict_correct"]) / n, 4) if n else 0.0,
+        "final_semantic_accuracy": round(sum(1 for r in eval_rows if r["final_semantic_correct"]) / n, 4) if n else 0.0,
+        "format_compliance_rate": round(sum(1 for r in eval_rows if r["format_compliant"]) / n, 4) if n else 0.0,
+        "truncation_rate": round(sum(1 for r in eval_rows if r["truncated"]) / n, 4) if n else 0.0,
+        "mean_gen_tokens": round(sum(r["gen_tokens"] for r in eval_rows) / n, 2) if n else 0.0,
+        "style_counts": style_counts,
+        "style_shares": {k: round(v / n, 4) for k, v in style_counts.items()} if n else {},
+        "dsl_attempt_rate": round(sum(1 for r in eval_rows if r["dsl_attempted"]) / n, 4) if n else 0.0,
+        "dsl_valid_parse_rate": round(len(dsl_valid_rows) / n, 4) if n else 0.0,
+        "dsl_exec_rate_all": round(sum(1 for r in eval_rows if r["dsl_execution_correct_all"]) / n, 4) if n else 0.0,
+        "dsl_subset_n": len(dsl_valid_rows),
+        "dsl_subset_semantic_acc": _cond_mean(dsl_valid_rows, "final_semantic_correct"),
+        "dsl_step_accuracy": _cond_mean(dsl_valid_rows, "dsl_step_accuracy"),
+        "dsl_execution_accuracy": _cond_mean(dsl_valid_rows, "dsl_execution_accuracy"),
+        "dsl_answer_program_consistent": _cond_mean(dsl_valid_rows, "dsl_answer_program_consistent"),
+        "dsl_operands_grounded_rate": round(sum(dsl_ground_vals) / len(dsl_ground_vals), 4) if dsl_ground_vals else None,
+        "nl_reasoning_subset_n": len(nl_rows),
+        "nl_reasoning_semantic_acc": _cond_mean(nl_rows, "final_semantic_correct"),
+        "nl_number_overlap_rate": round(sum(nl_overlap_vals) / len(nl_overlap_vals), 4) if nl_overlap_vals else None,
+    }
+    if source_path:
+        out["path"] = source_path
+    return out
+
+
 def audit_finqa_comparable(rel_path: str, manifest: dict[str, dict[str, Any]]) -> dict[str, Any]:
     data = _load_json(rel_path)
     results = data.get("results", [])
-    n = len(results)
-    style_counts: dict[str, int] = {"dsl": 0, "natural_language_cot": 0, "answer_only": 0, "other": 0}
     eval_rows = []
     for r in results:
         rid = str(r.get("id", ""))
@@ -111,38 +169,8 @@ def audit_finqa_comparable(rel_path: str, manifest: dict[str, dict[str, Any]]) -
             truncated=bool(r.get("truncated", False)),
             gen_tokens=int(r.get("gen_tokens", 0)),
         )
-        style_counts[res["reasoning_style"]] = style_counts.get(res["reasoning_style"], 0) + 1
         eval_rows.append(res)
-
-    dsl_rows = [row for row in eval_rows if row["reasoning_style"] == "dsl"]
-    nl_rows = [row for row in eval_rows if row["reasoning_style"] == "natural_language_cot"]
-    ground_vals = [row["evidence_numbers_grounded_rate"] for row in eval_rows if row["evidence_numbers_grounded_rate"] is not None]
-
-    def _cond_mean(sub: list[dict[str, Any]], key: str) -> float | None:
-        vals = [row[key] for row in sub if row[key] is not None]
-        if not vals:
-            return None
-        return round(sum(float(v) for v in vals) / len(vals), 4)
-
-    return {
-        "path": rel_path,
-        "n_total": n,
-        "final_strict_accuracy": round(sum(1 for r in eval_rows if r["final_strict_correct"]) / n, 4) if n else 0.0,
-        "final_semantic_accuracy": round(sum(1 for r in eval_rows if r["final_semantic_correct"]) / n, 4) if n else 0.0,
-        "format_compliance_rate": round(sum(1 for r in eval_rows if r["format_compliant"]) / n, 4) if n else 0.0,
-        "truncation_rate": round(sum(1 for r in eval_rows if r["truncated"]) / n, 4) if n else 0.0,
-        "mean_gen_tokens": round(sum(r["gen_tokens"] for r in eval_rows) / n, 2) if n else 0.0,
-        "mean_evidence_grounding_rate": round(sum(ground_vals) / len(ground_vals), 4) if ground_vals else None,
-        "style_counts": style_counts,
-        "style_shares": {k: round(v / n, 4) for k, v in style_counts.items()} if n else {},
-        "dsl_subset_n": len(dsl_rows),
-        "dsl_subset_semantic_acc": _cond_mean(dsl_rows, "final_semantic_correct"),
-        "dsl_step_accuracy": _cond_mean(dsl_rows, "dsl_step_accuracy"),
-        "dsl_execution_accuracy": _cond_mean(dsl_rows, "dsl_execution_accuracy"),
-        "dsl_answer_program_consistent": _cond_mean(dsl_rows, "dsl_answer_program_consistent"),
-        "nl_cot_subset_n": len(nl_rows),
-        "nl_cot_subset_semantic_acc": _cond_mean(nl_rows, "final_semantic_correct"),
-    }
+    return aggregate_comparable_rows(eval_rows, source_path=rel_path)
 
 
 def compute_retention_pair(base_path: str, model_path: str) -> dict[str, Any]:
@@ -254,20 +282,27 @@ def main() -> None:
 
     lines.extend([
         "",
-        "## 2. Comparable NL-vs-DSL Reasoning Audit on FinQA-200 (`evaluate_reasoning_style_comparable`)",
+        "## 2. Comparable 6-Style Reasoning Audit on FinQA-200 (`evaluate_reasoning_style_comparable`)",
         "",
-        "> Note: DSL-only metrics (`DSL Exec Acc`, `Ans-Prog Consist`) are reported strictly over the DSL-parsed subset and marked `N/A` when a model uses natural-language CoT or answer-only format (never treated as reasoning failure).",
+        "> Note: DSL-only metrics (`DSL Exec Parsed`, `DSL Operands Grounded`) and NL number overlap (`NL Num Overlap`) are kept strictly separate and reported as `N/A` where inapplicable; non-DSL attempts are never treated as reasoning failures.",
         "",
-        "| Model | N | Strict Acc | Semantic Acc | Format OK | DSL Share | NL-CoT Share | Ans-Only Share | DSL Exec Acc (on DSL subset) | Mean Tokens |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Model | N | Strict | Semantic | Valid DSL | Invalid DSL Att. | Mixed | NL Reas. | Ans-Only | Other | DSL Att. Rate | DSL Exec (All / Parsed) | DSL Grounded | NL Num Overlap | Tokens |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ])
     for name, row in finqa_comparable.items():
         sh = row["style_shares"]
-        dsl_exec = f"{row['dsl_execution_accuracy']:.1%} (n={row['dsl_subset_n']})" if row["dsl_execution_accuracy"] is not None else "N/A (n=0)"
+        dsl_exec = (
+            f"{row['dsl_exec_rate_all']:.1%} / {row['dsl_execution_accuracy']:.1%} (n={row['dsl_subset_n']})"
+            if row["dsl_execution_accuracy"] is not None
+            else f"0.0% / N/A (n=0)"
+        )
+        dsl_gr = f"{row['dsl_operands_grounded_rate']:.1%}" if row["dsl_operands_grounded_rate"] is not None else "N/A"
+        nl_ov = f"{row['nl_number_overlap_rate']:.1%}" if row["nl_number_overlap_rate"] is not None else "N/A"
         lines.append(
             f"| {name} | {row['n_total']} | {row['final_strict_accuracy']:.1%} | {row['final_semantic_accuracy']:.1%} "
-            f"| {row['format_compliance_rate']:.1%} | {sh.get('dsl', 0):.1%} | {sh.get('natural_language_cot', 0):.1%} "
-            f"| {sh.get('answer_only', 0):.1%} | {dsl_exec} | {row['mean_gen_tokens']:.1f} |"
+            f"| {sh.get('valid_dsl', 0):.1%} | {sh.get('invalid_dsl_attempt', 0):.1%} | {sh.get('mixed_reasoning', 0):.1%} "
+            f"| {sh.get('natural_language_reasoning', 0):.1%} | {sh.get('answer_only', 0):.1%} | {sh.get('other', 0):.1%} "
+            f"| {row['dsl_attempt_rate']:.1%} | {dsl_exec} | {dsl_gr} | {nl_ov} | {row['mean_gen_tokens']:.1f} |"
         )
 
     lines.extend([

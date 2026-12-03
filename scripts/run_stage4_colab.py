@@ -577,9 +577,10 @@ def _run_stage4b_cond(force: bool = False) -> None:
             ("P1_nl_math", json.loads((cells_dir / f"{m_name}_P1_nl_math.json").read_text(encoding="utf-8"))["results"]),
             ("P2_dsl_spec", json.loads((cells_dir / f"{m_name}_P2_dsl_spec.json").read_text(encoding="utf-8"))["results"]),
         ]:
+            from scripts.run_stage4_p0_audit import aggregate_comparable_rows
+
             by_id = {str(r["id"]): r for r in src_rows}
             eval_rows = []
-            style_counts: dict[str, int] = {"dsl": 0, "natural_language_cot": 0, "answer_only": 0, "other": 0}
             for cid in cond_ids:
                 rr = by_id[cid]
                 rec = cond_by_id[cid]
@@ -592,36 +593,14 @@ def _run_stage4b_cond(force: bool = False) -> None:
                     truncated=bool(rr.get("truncated", False)),
                     gen_tokens=int(rr.get("gen_tokens", 0)),
                 )
-                style_counts[res["reasoning_style"]] = style_counts.get(res["reasoning_style"], 0) + 1
                 eval_rows.append(res)
 
-            dsl_rows = [row for row in eval_rows if row["reasoning_style"] == "dsl"]
-            nl_rows = [row for row in eval_rows if row["reasoning_style"] == "natural_language_cot"]
-
-            def _cmean(sub: list[dict[str, Any]], key: str) -> float | None:
-                vals = [x[key] for x in sub if x[key] is not None]
-                return round(sum(float(v) for v in vals) / len(vals), 4) if vals else None
-
-            n = len(eval_rows)
+            agg = aggregate_comparable_rows(eval_rows)
             key = f"{m_name}__{p_name}"
             matrix[key] = {
                 "model": m_name,
                 "prompt_condition": p_name,
-                "n_total": n,
-                "final_strict_accuracy": round(sum(1 for r in eval_rows if r["final_strict_correct"]) / n, 4),
-                "final_semantic_accuracy": round(sum(1 for r in eval_rows if r["final_semantic_correct"]) / n, 4),
-                "format_compliance_rate": round(sum(1 for r in eval_rows if r["format_compliant"]) / n, 4),
-                "truncation_rate": round(sum(1 for r in eval_rows if r["truncated"]) / n, 4),
-                "mean_gen_tokens": round(sum(r["gen_tokens"] for r in eval_rows) / n, 2),
-                "style_counts": style_counts,
-                "style_shares": {k: round(v / n, 4) for k, v in style_counts.items()},
-                "dsl_subset_n": len(dsl_rows),
-                "dsl_subset_semantic_acc": _cmean(dsl_rows, "final_semantic_correct"),
-                "dsl_step_accuracy": _cmean(dsl_rows, "dsl_step_accuracy"),
-                "dsl_execution_accuracy": _cmean(dsl_rows, "dsl_execution_accuracy"),
-                "dsl_answer_program_consistent": _cmean(dsl_rows, "dsl_answer_program_consistent"),
-                "nl_cot_subset_n": len(nl_rows),
-                "nl_cot_subset_semantic_acc": _cmean(nl_rows, "final_semantic_correct"),
+                **agg,
             }
 
     summary = {

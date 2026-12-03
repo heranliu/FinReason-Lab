@@ -13,7 +13,14 @@ from transformers import Qwen3Config, Qwen3ForCausalLM
 
 from finreason_lab.data import save_jsonl
 from finreason_lab.distill import apply_lora_interpolation, interpolate_lora_state_dict, teacher_forward_logits
-from finreason_lab.losses import masked_cross_entropy, masked_kl_divergence, self_distillation_loss
+from finreason_lab.losses import (
+    compute_conflict_aware_kd_weights,
+    compute_teacher_surprise_per_token,
+    conflict_aware_self_distillation_loss,
+    masked_cross_entropy,
+    masked_kl_divergence,
+    self_distillation_loss,
+)
 from finreason_lab.sft import TrainConfig, run_sft
 
 
@@ -240,3 +247,132 @@ def test_tiny_qwen3_sft_kd_teacher_isolation_and_lora_interpolation(tmp_path: Pa
     with torch.no_grad():
         g0_logits = peft_m(input_ids=probe_ids, attention_mask=probe_mask).logits.clone()
     assert torch.allclose(g0_logits, base_logits_ref, atol=1e-5)
+
+
+def test_conflict_aware_kd_hand_calculated_and_degenerations() -> None:
+    # Two supervised shifted tokens:
+    # pos 1 -> target=2: teacher logits=[1,1,3] -> p_T(2) is high -> c_0 = -log(p_T(2)) < 1.07576 -> lambda_0 = 0.8
+    # pos 2 -> target=0: teacher logits=[0,2,2] -> p_T(0) is low  -> c_1 = -log(p_T(0)) > 1.07576 -> lambda_1 = 0.2
+    t_logits = torch.tensor(
+        [[[0.0, 0.0, 0.0], [1.0, 1.0, 3.0], [0.0, 2.0, 2.0], [5.0, 0.0, 0.0]]],
+        dtype=torch.float32,
+        requires_grad=True,
+    )
+    s_logits = torch.tensor(
+        [[[0.1, -0.2, 0.3], [2.5, 0.5, 0.0], [1.5, 0.5, 1.0], [0.0, 1.0, -1.0]]],
+        dtype=torch.float32,
+        requires_grad=True,
+    )
+    labels = torch.tensor([[-100, -100, 2, 0]], dtype=torch.long)
+
+    # 1. Verify surprise c_t & threshold assignment
+    c_t, n_valid = compute_teacher_surprise_per_token(t_logits, labels, chunk_size=1)
+    assert n_valid == 2
+    assert c_t[0].item() < 1.07576 and c_t[1].item() > 1.07576
+    assert c_t.requires_grad is False
+
+    # 2. All lambda=0 degenerates to masked_cross_entropy (value + grad)
+    s0 = s_logits.detach().clone().requires_grad_(True)
+    s_ce = s_logits.detach().clone().requires_grad_(True)
+    out_zero = conflict_aware_self_distillation_loss(
+        s0, t_logits, labels, high_conflict_weight=0.0, low_conflict_weight=0.0
+    )
+    ce_ref, _ = masked_cross_entropy(s_ce, labels)
+    assert out_zero.total_loss.item() == pytest.approx(ce_ref.item(), rel=1e-6)
+    out_zero.total_loss.backward()
+    ce_ref.backward()
+    assert torch.allclose(s0.grad, s_ce.grad, atol=1e-6)
+    # Causal shift & -100 mask: position 0 and position 3 receive zero grad
+    assert torch.all(s0.grad[:, 0, :] == 0)
+    assert torch.all(s0.grad[:, 3, :] == 0)
+    assert t_logits.grad is None
+
+    # 3. All lambda=0.8 equals self_distillation_loss(kd_weight=0.8) (value + grad)
+    s8_a = s_logits.detach().clone().requires_grad_(True)
+    s8_b = s_logits.detach().clone().requires_grad_(True)
+    out_08 = conflict_aware_self_distillation_loss(
+        s8_a, t_logits, labels, high_conflict_weight=0.8, low_conflict_weight=0.8, chunk_size=1
+    )
+    ref_08 = self_distillation_loss(s8_b, t_logits, labels, kd_weight=0.8, chunk_size=1)
+    assert out_08.total_loss.item() == pytest.approx(ref_08.total_loss.item(), rel=1e-6)
+    out_08.total_loss.backward()
+    ref_08.total_loss.backward()
+    assert torch.allclose(s8_a.grad, s8_b.grad, atol=1e-6)
+
+    # 4. Mixed [0.8, 0.2] hand-calculated per-token weighting (distinct from global mean * mean)
+    s_mix = s_logits.detach().clone().requires_grad_(True)
+    out_mix = conflict_aware_self_distillation_loss(
+        s_mix, t_logits, labels, threshold=1.07576, high_conflict_weight=0.2, low_conflict_weight=0.8, chunk_size=1
+    )
+    p_t = F.softmax(t_logits[:, 1:3, :].detach(), dim=-1)
+    lp_t = F.log_softmax(t_logits[:, 1:3, :].detach(), dim=-1)
+    lp_s = F.log_softmax(s_logits[:, 1:3, :].detach(), dim=-1)
+    ce0 = -lp_s[0, 0, 2].item()
+    ce1 = -lp_s[0, 1, 0].item()
+    kl0 = (p_t[0, 0] * (lp_t[0, 0] - lp_s[0, 0])).sum().item()
+    kl1 = (p_t[0, 1] * (lp_t[0, 1] - lp_s[0, 1])).sum().item()
+    manual_mix = 0.5 * ((0.2 * ce0 + 0.8 * kl0) + (0.8 * ce1 + 0.2 * kl1))
+    naive_global = 0.5 * (0.5 * (ce0 + ce1)) + 0.5 * (0.5 * (kl0 + kl1))
+    assert abs(manual_mix - naive_global) > 1e-3
+    assert out_mix.total_loss.item() == pytest.approx(manual_mix, rel=1e-6)
+    assert out_mix.effective_kd_weight == pytest.approx(0.5, rel=1e-6)
+    assert out_mix.high_conflict_tokens == 1
+    out_mix.total_loss.backward()
+    assert t_logits.grad is None
+
+    # 5. Chunked (chunk_size=1) vs full (chunk_size=512) value + grad parity, plus padding invariance
+    s_full = s_logits.detach().clone().requires_grad_(True)
+    out_full = conflict_aware_self_distillation_loss(
+        s_full, t_logits, labels, threshold=1.07576, high_conflict_weight=0.2, low_conflict_weight=0.8, chunk_size=512
+    )
+    out_full.total_loss.backward()
+    assert out_full.total_loss.item() == pytest.approx(out_mix.total_loss.item(), rel=1e-6)
+    assert torch.allclose(s_full.grad, s_mix.grad, atol=1e-6)
+
+    t_pad = torch.cat([t_logits.detach(), torch.randn(1, 3, 3)], dim=1)
+    s_pad = torch.cat([s_logits.detach(), torch.randn(1, 3, 3)], dim=1)
+    l_pad = torch.cat([labels, torch.tensor([[-100, -100, -100]])], dim=1)
+    out_pad = conflict_aware_self_distillation_loss(
+        s_pad, t_pad, l_pad, threshold=1.07576, high_conflict_weight=0.2, low_conflict_weight=0.8, chunk_size=1
+    )
+    assert out_pad.num_valid_tokens == 2
+    assert out_pad.total_loss.item() == pytest.approx(manual_mix, rel=1e-6)
+
+
+def test_within_sample_weight_permutation_and_teacher_stability() -> None:
+    surprise = torch.tensor([0.1, 2.5, 0.2, 3.0, 2.0], dtype=torch.float32)
+    counts = [2, 3]  # Sample 0 has [0.8, 0.2]; Sample 1 has [0.8, 0.2, 0.2]
+    g1 = torch.Generator().manual_seed(123)
+    w1 = compute_conflict_aware_kd_weights(
+        surprise, valid_counts_per_sample=counts, random_permute=True, permute_generator=g1
+    )
+    g2 = torch.Generator().manual_seed(123)
+    w2 = compute_conflict_aware_kd_weights(
+        surprise, valid_counts_per_sample=counts, random_permute=True, permute_generator=g2
+    )
+    assert torch.equal(w1, w2)
+    assert w1.requires_grad is False
+    # Exact within-sample counts preserved
+    assert (w1[:2] == 0.2).sum().item() == 1 and (w1[:2] == 0.8).sum().item() == 1
+    assert (w1[2:] == 0.2).sum().item() == 2 and (w1[2:] == 0.8).sum().item() == 1
+
+    # Verify tiny-Qwen3 teacher logits stay completely invariant across LoRA conflict-aware step
+    base = _make_tiny_qwen3(64)
+    lora_cfg = LoraConfig(
+        task_type=TaskType.CAUSAL_LM, r=4, lora_alpha=8, lora_dropout=0.0, target_modules=["q_proj", "v_proj"], bias="none"
+    )
+    peft_m = get_peft_model(base, lora_cfg)
+    peft_m.train()
+    ids = torch.randint(0, 64, (1, 10))
+    mask = torch.ones_like(ids)
+    lbls = ids.clone()
+    lbls[:, :5] = -100
+
+    t_before = teacher_forward_logits(peft_m, ids, mask)
+    s_logits = peft_m(input_ids=ids, attention_mask=mask, use_cache=False).logits
+    loss_out = conflict_aware_self_distillation_loss(s_logits, t_before, lbls, chunk_size=2)
+    loss_out.total_loss.backward()
+    opt = torch.optim.SGD([p for p in peft_m.parameters() if p.requires_grad], lr=1e-2)
+    opt.step()
+    t_after = teacher_forward_logits(peft_m, ids, mask)
+    assert torch.allclose(t_before, t_after, atol=1e-6)

@@ -1,6 +1,6 @@
 {
   "status": "completed",
-  "protocol_version": "stage4b_cond_v1",
+  "protocol_version": "stage4b_cond_v2_6class",
   "manifest": "data/manifests/stage4/finqa_stage4b_cond_50.jsonl",
   "manifest_sha256": "af6826bbd687acdfcf0d98ad9758c9dde1c1dc5f89c6aea4297ef198d4619004",
   "n_items": 50,
@@ -20,24 +20,33 @@
       "truncation_rate": 0.02,
       "mean_gen_tokens": 162.68,
       "style_counts": {
-        "dsl": 0,
-        "natural_language_cot": 50,
+        "valid_dsl": 0,
+        "invalid_dsl_attempt": 0,
+        "mixed_reasoning": 0,
+        "natural_language_reasoning": 50,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.0,
-        "natural_language_cot": 1.0,
+        "valid_dsl": 0.0,
+        "invalid_dsl_attempt": 0.0,
+        "mixed_reasoning": 0.0,
+        "natural_language_reasoning": 1.0,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 0.0,
+      "dsl_valid_parse_rate": 0.0,
+      "dsl_exec_rate_all": 0.0,
       "dsl_subset_n": 0,
       "dsl_subset_semantic_acc": null,
       "dsl_step_accuracy": null,
       "dsl_execution_accuracy": null,
       "dsl_answer_program_consistent": null,
-      "nl_cot_subset_n": 50,
-      "nl_cot_subset_semantic_acc": 0.5
+      "dsl_operands_grounded_rate": null,
+      "nl_reasoning_subset_n": 50,
+      "nl_reasoning_semantic_acc": 0.5,
+      "nl_number_overlap_rate": 0.7379
     },
     "E00__P1_nl_math": {
       "model": "E00",
@@ -49,24 +58,33 @@
       "truncation_rate": 0.08,
       "mean_gen_tokens": 295.52,
       "style_counts": {
-        "dsl": 0,
-        "natural_language_cot": 50,
+        "valid_dsl": 0,
+        "invalid_dsl_attempt": 0,
+        "mixed_reasoning": 0,
+        "natural_language_reasoning": 50,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.0,
-        "natural_language_cot": 1.0,
+        "valid_dsl": 0.0,
+        "invalid_dsl_attempt": 0.0,
+        "mixed_reasoning": 0.0,
+        "natural_language_reasoning": 1.0,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 0.0,
+      "dsl_valid_parse_rate": 0.0,
+      "dsl_exec_rate_all": 0.0,
       "dsl_subset_n": 0,
       "dsl_subset_semantic_acc": null,
       "dsl_step_accuracy": null,
       "dsl_execution_accuracy": null,
       "dsl_answer_program_consistent": null,
-      "nl_cot_subset_n": 50,
-      "nl_cot_subset_semantic_acc": 0.28
+      "dsl_operands_grounded_rate": null,
+      "nl_reasoning_subset_n": 50,
+      "nl_reasoning_semantic_acc": 0.28,
+      "nl_number_overlap_rate": 0.6665
     },
     "E00__P2_dsl_spec": {
       "model": "E00",
@@ -78,24 +96,33 @@
       "truncation_rate": 0.06,
       "mean_gen_tokens": 217.32,
       "style_counts": {
-        "dsl": 0,
-        "natural_language_cot": 50,
+        "valid_dsl": 0,
+        "invalid_dsl_attempt": 23,
+        "mixed_reasoning": 27,
+        "natural_language_reasoning": 0,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.0,
-        "natural_language_cot": 1.0,
+        "valid_dsl": 0.0,
+        "invalid_dsl_attempt": 0.46,
+        "mixed_reasoning": 0.54,
+        "natural_language_reasoning": 0.0,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 1.0,
+      "dsl_valid_parse_rate": 0.0,
+      "dsl_exec_rate_all": 0.0,
       "dsl_subset_n": 0,
       "dsl_subset_semantic_acc": null,
       "dsl_step_accuracy": null,
       "dsl_execution_accuracy": null,
       "dsl_answer_program_consistent": null,
-      "nl_cot_subset_n": 50,
-      "nl_cot_subset_semantic_acc": 0.44
+      "dsl_operands_grounded_rate": null,
+      "nl_reasoning_subset_n": 0,
+      "nl_reasoning_semantic_acc": null,
+      "nl_number_overlap_rate": 0.525
     },
     "E02__P0_original": {
       "model": "E02",
@@ -107,24 +134,33 @@
       "truncation_rate": 0.0,
       "mean_gen_tokens": 74.1,
       "style_counts": {
-        "dsl": 49,
-        "natural_language_cot": 1,
+        "valid_dsl": 19,
+        "invalid_dsl_attempt": 1,
+        "mixed_reasoning": 30,
+        "natural_language_reasoning": 0,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.98,
-        "natural_language_cot": 0.02,
+        "valid_dsl": 0.38,
+        "invalid_dsl_attempt": 0.02,
+        "mixed_reasoning": 0.6,
+        "natural_language_reasoning": 0.0,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 1.0,
+      "dsl_valid_parse_rate": 0.98,
+      "dsl_exec_rate_all": 0.68,
       "dsl_subset_n": 49,
       "dsl_subset_semantic_acc": 0.6735,
       "dsl_step_accuracy": 0.6837,
       "dsl_execution_accuracy": 0.6939,
       "dsl_answer_program_consistent": 0.9184,
-      "nl_cot_subset_n": 1,
-      "nl_cot_subset_semantic_acc": 0.0
+      "dsl_operands_grounded_rate": 0.9796,
+      "nl_reasoning_subset_n": 0,
+      "nl_reasoning_semantic_acc": null,
+      "nl_number_overlap_rate": 0.0806
     },
     "E02__P1_nl_math": {
       "model": "E02",
@@ -136,24 +172,33 @@
       "truncation_rate": 0.0,
       "mean_gen_tokens": 74.24,
       "style_counts": {
-        "dsl": 50,
-        "natural_language_cot": 0,
+        "valid_dsl": 19,
+        "invalid_dsl_attempt": 0,
+        "mixed_reasoning": 31,
+        "natural_language_reasoning": 0,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 1.0,
-        "natural_language_cot": 0.0,
+        "valid_dsl": 0.38,
+        "invalid_dsl_attempt": 0.0,
+        "mixed_reasoning": 0.62,
+        "natural_language_reasoning": 0.0,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 1.0,
+      "dsl_valid_parse_rate": 1.0,
+      "dsl_exec_rate_all": 0.7,
       "dsl_subset_n": 50,
       "dsl_subset_semantic_acc": 0.68,
       "dsl_step_accuracy": 0.6967,
       "dsl_execution_accuracy": 0.7,
       "dsl_answer_program_consistent": 0.92,
-      "nl_cot_subset_n": 0,
-      "nl_cot_subset_semantic_acc": null
+      "dsl_operands_grounded_rate": 0.98,
+      "nl_reasoning_subset_n": 0,
+      "nl_reasoning_semantic_acc": null,
+      "nl_number_overlap_rate": 0.0613
     },
     "E02__P2_dsl_spec": {
       "model": "E02",
@@ -165,24 +210,33 @@
       "truncation_rate": 0.0,
       "mean_gen_tokens": 71.56,
       "style_counts": {
-        "dsl": 37,
-        "natural_language_cot": 13,
+        "valid_dsl": 15,
+        "invalid_dsl_attempt": 8,
+        "mixed_reasoning": 27,
+        "natural_language_reasoning": 0,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.74,
-        "natural_language_cot": 0.26,
+        "valid_dsl": 0.3,
+        "invalid_dsl_attempt": 0.16,
+        "mixed_reasoning": 0.54,
+        "natural_language_reasoning": 0.0,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 1.0,
+      "dsl_valid_parse_rate": 0.74,
+      "dsl_exec_rate_all": 0.46,
       "dsl_subset_n": 37,
       "dsl_subset_semantic_acc": 0.5946,
       "dsl_step_accuracy": 0.6063,
       "dsl_execution_accuracy": 0.6216,
       "dsl_answer_program_consistent": 0.8378,
-      "nl_cot_subset_n": 13,
-      "nl_cot_subset_semantic_acc": 0.2308
+      "dsl_operands_grounded_rate": 1.0,
+      "nl_reasoning_subset_n": 0,
+      "nl_reasoning_semantic_acc": null,
+      "nl_number_overlap_rate": 0.0714
     },
     "E04__P0_original": {
       "model": "E04",
@@ -194,24 +248,33 @@
       "truncation_rate": 0.0,
       "mean_gen_tokens": 150.04,
       "style_counts": {
-        "dsl": 0,
-        "natural_language_cot": 50,
+        "valid_dsl": 0,
+        "invalid_dsl_attempt": 0,
+        "mixed_reasoning": 2,
+        "natural_language_reasoning": 48,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.0,
-        "natural_language_cot": 1.0,
+        "valid_dsl": 0.0,
+        "invalid_dsl_attempt": 0.0,
+        "mixed_reasoning": 0.04,
+        "natural_language_reasoning": 0.96,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 0.04,
+      "dsl_valid_parse_rate": 0.0,
+      "dsl_exec_rate_all": 0.0,
       "dsl_subset_n": 0,
       "dsl_subset_semantic_acc": null,
       "dsl_step_accuracy": null,
       "dsl_execution_accuracy": null,
       "dsl_answer_program_consistent": null,
-      "nl_cot_subset_n": 50,
-      "nl_cot_subset_semantic_acc": 0.58
+      "dsl_operands_grounded_rate": null,
+      "nl_reasoning_subset_n": 48,
+      "nl_reasoning_semantic_acc": 0.5625,
+      "nl_number_overlap_rate": 0.7033
     },
     "E04__P1_nl_math": {
       "model": "E04",
@@ -223,24 +286,33 @@
       "truncation_rate": 0.06,
       "mean_gen_tokens": 233.14,
       "style_counts": {
-        "dsl": 0,
-        "natural_language_cot": 50,
+        "valid_dsl": 0,
+        "invalid_dsl_attempt": 0,
+        "mixed_reasoning": 6,
+        "natural_language_reasoning": 44,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.0,
-        "natural_language_cot": 1.0,
+        "valid_dsl": 0.0,
+        "invalid_dsl_attempt": 0.0,
+        "mixed_reasoning": 0.12,
+        "natural_language_reasoning": 0.88,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 0.12,
+      "dsl_valid_parse_rate": 0.0,
+      "dsl_exec_rate_all": 0.0,
       "dsl_subset_n": 0,
       "dsl_subset_semantic_acc": null,
       "dsl_step_accuracy": null,
       "dsl_execution_accuracy": null,
       "dsl_answer_program_consistent": null,
-      "nl_cot_subset_n": 50,
-      "nl_cot_subset_semantic_acc": 0.46
+      "dsl_operands_grounded_rate": null,
+      "nl_reasoning_subset_n": 44,
+      "nl_reasoning_semantic_acc": 0.4091,
+      "nl_number_overlap_rate": 0.6657
     },
     "E04__P2_dsl_spec": {
       "model": "E04",
@@ -252,24 +324,33 @@
       "truncation_rate": 0.14,
       "mean_gen_tokens": 174.42,
       "style_counts": {
-        "dsl": 0,
-        "natural_language_cot": 50,
+        "valid_dsl": 0,
+        "invalid_dsl_attempt": 44,
+        "mixed_reasoning": 6,
+        "natural_language_reasoning": 0,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.0,
-        "natural_language_cot": 1.0,
+        "valid_dsl": 0.0,
+        "invalid_dsl_attempt": 0.88,
+        "mixed_reasoning": 0.12,
+        "natural_language_reasoning": 0.0,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 1.0,
+      "dsl_valid_parse_rate": 0.0,
+      "dsl_exec_rate_all": 0.0,
       "dsl_subset_n": 0,
       "dsl_subset_semantic_acc": null,
       "dsl_step_accuracy": null,
       "dsl_execution_accuracy": null,
       "dsl_answer_program_consistent": null,
-      "nl_cot_subset_n": 50,
-      "nl_cot_subset_semantic_acc": 0.28
+      "dsl_operands_grounded_rate": null,
+      "nl_reasoning_subset_n": 0,
+      "nl_reasoning_semantic_acc": null,
+      "nl_number_overlap_rate": 0.3468
     },
     "E04b__P0_original": {
       "model": "E04b",
@@ -281,24 +362,33 @@
       "truncation_rate": 0.0,
       "mean_gen_tokens": 140.44,
       "style_counts": {
-        "dsl": 6,
-        "natural_language_cot": 44,
+        "valid_dsl": 2,
+        "invalid_dsl_attempt": 12,
+        "mixed_reasoning": 22,
+        "natural_language_reasoning": 14,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.12,
-        "natural_language_cot": 0.88,
+        "valid_dsl": 0.04,
+        "invalid_dsl_attempt": 0.24,
+        "mixed_reasoning": 0.44,
+        "natural_language_reasoning": 0.28,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 0.72,
+      "dsl_valid_parse_rate": 0.12,
+      "dsl_exec_rate_all": 0.1,
       "dsl_subset_n": 6,
       "dsl_subset_semantic_acc": 0.8333,
       "dsl_step_accuracy": 0.3333,
       "dsl_execution_accuracy": 0.8333,
       "dsl_answer_program_consistent": 1.0,
-      "nl_cot_subset_n": 44,
-      "nl_cot_subset_semantic_acc": 0.5455
+      "dsl_operands_grounded_rate": 0.5,
+      "nl_reasoning_subset_n": 14,
+      "nl_reasoning_semantic_acc": 0.6429,
+      "nl_number_overlap_rate": 0.4885
     },
     "E04b__P1_nl_math": {
       "model": "E04b",
@@ -310,24 +400,33 @@
       "truncation_rate": 0.04,
       "mean_gen_tokens": 196.98,
       "style_counts": {
-        "dsl": 0,
-        "natural_language_cot": 50,
+        "valid_dsl": 0,
+        "invalid_dsl_attempt": 4,
+        "mixed_reasoning": 25,
+        "natural_language_reasoning": 21,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.0,
-        "natural_language_cot": 1.0,
+        "valid_dsl": 0.0,
+        "invalid_dsl_attempt": 0.08,
+        "mixed_reasoning": 0.5,
+        "natural_language_reasoning": 0.42,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 0.58,
+      "dsl_valid_parse_rate": 0.0,
+      "dsl_exec_rate_all": 0.0,
       "dsl_subset_n": 0,
       "dsl_subset_semantic_acc": null,
       "dsl_step_accuracy": null,
       "dsl_execution_accuracy": null,
       "dsl_answer_program_consistent": null,
-      "nl_cot_subset_n": 50,
-      "nl_cot_subset_semantic_acc": 0.56
+      "dsl_operands_grounded_rate": null,
+      "nl_reasoning_subset_n": 21,
+      "nl_reasoning_semantic_acc": 0.4286,
+      "nl_number_overlap_rate": 0.5251
     },
     "E04b__P2_dsl_spec": {
       "model": "E04b",
@@ -339,24 +438,33 @@
       "truncation_rate": 0.1,
       "mean_gen_tokens": 159.62,
       "style_counts": {
-        "dsl": 3,
-        "natural_language_cot": 47,
+        "valid_dsl": 3,
+        "invalid_dsl_attempt": 40,
+        "mixed_reasoning": 7,
+        "natural_language_reasoning": 0,
         "answer_only": 0,
         "other": 0
       },
       "style_shares": {
-        "dsl": 0.06,
-        "natural_language_cot": 0.94,
+        "valid_dsl": 0.06,
+        "invalid_dsl_attempt": 0.8,
+        "mixed_reasoning": 0.14,
+        "natural_language_reasoning": 0.0,
         "answer_only": 0.0,
         "other": 0.0
       },
+      "dsl_attempt_rate": 1.0,
+      "dsl_valid_parse_rate": 0.06,
+      "dsl_exec_rate_all": 0.02,
       "dsl_subset_n": 3,
       "dsl_subset_semantic_acc": 0.3333,
       "dsl_step_accuracy": 0.75,
       "dsl_execution_accuracy": 0.3333,
       "dsl_answer_program_consistent": 0.6667,
-      "nl_cot_subset_n": 47,
-      "nl_cot_subset_semantic_acc": 0.3191
+      "dsl_operands_grounded_rate": 0.6667,
+      "nl_reasoning_subset_n": 0,
+      "nl_reasoning_semantic_acc": null,
+      "nl_number_overlap_rate": 0.3573
     }
   }
 }

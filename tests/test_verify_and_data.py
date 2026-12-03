@@ -346,22 +346,48 @@ def test_evaluate_reasoning_style_comparable() -> None:
     res_dsl = evaluate_reasoning_style_comparable(
         dsl_trace, table=[], prompt_text=prompt, gold_answer="25%", gold_exe_ans=0.25, gen_tokens=32
     )
-    assert res_dsl["reasoning_style"] == "dsl"
+    assert res_dsl["reasoning_style"] == "valid_dsl"
+    assert res_dsl["dsl_attempted"] and res_dsl["dsl_valid_parsed"]
     assert res_dsl["final_semantic_correct"]
-    assert res_dsl["dsl_parsed"]
+    assert res_dsl["dsl_execution_correct_all"] is True
     assert res_dsl["dsl_step_accuracy"] == pytest.approx(1.0)
     assert res_dsl["dsl_execution_accuracy"] is True
+    assert res_dsl["dsl_operands_grounded_in_input"] is True
+    assert res_dsl["nl_number_overlap_rate"] is None
+
+    invalid_dsl = "Step 0: divide(125, 0) = err\n<answer>25%</answer>"
+    res_inv = evaluate_reasoning_style_comparable(
+        invalid_dsl, table=[], prompt_text=prompt, gold_answer="25%", gold_exe_ans=0.25, gen_tokens=20
+    )
+    assert res_inv["reasoning_style"] == "invalid_dsl_attempt"
+    assert res_inv["dsl_attempted"] and not res_inv["dsl_valid_parsed"]
+    assert res_inv["dsl_execution_correct_all"] is False
+    assert res_inv["dsl_step_accuracy"] is None
+    assert res_inv["dsl_operands_grounded_in_input"] is None
+
+    mixed_trace = (
+        "Let us examine the two revenue years from 2020 to 2021 carefully before writing steps.\n"
+        "Step 0: subtract(125, 100) = 25\nStep 1: divide(#0, 100) = 0.25\n<answer>25%</answer>"
+    )
+    res_mix = evaluate_reasoning_style_comparable(
+        mixed_trace, table=[], prompt_text=prompt, gold_answer="25%", gold_exe_ans=0.25, gen_tokens=40
+    )
+    assert res_mix["reasoning_style"] == "mixed_reasoning"
+    assert res_mix["dsl_attempted"] and res_mix["dsl_valid_parsed"]
+    assert res_mix["dsl_execution_correct_all"] is True
 
     nl_trace = "First calculate 125 - 100 = 25. Then divide 25 by 100 to get 0.25, which is 25%.\n<answer>25%</answer>"
     res_nl = evaluate_reasoning_style_comparable(
         nl_trace, table=[], prompt_text=prompt, gold_answer="25%", gold_exe_ans=0.25, gen_tokens=30
     )
-    assert res_nl["reasoning_style"] == "natural_language_cot"
+    assert res_nl["reasoning_style"] == "natural_language_reasoning"
+    assert not res_nl["dsl_attempted"] and not res_nl["dsl_valid_parsed"]
     assert res_nl["final_semantic_correct"]
-    assert not res_nl["dsl_parsed"]
     assert res_nl["dsl_step_accuracy"] is None
     assert res_nl["dsl_execution_accuracy"] is None
     assert res_nl["dsl_answer_program_consistent"] is None
+    assert res_nl["dsl_operands_grounded_in_input"] is None
+    assert res_nl["nl_number_overlap_rate"] is not None
 
     ans_only = "<answer>25%</answer>"
     res_ans = evaluate_reasoning_style_comparable(
@@ -370,6 +396,12 @@ def test_evaluate_reasoning_style_comparable() -> None:
     assert res_ans["reasoning_style"] == "answer_only"
     assert res_ans["final_semantic_correct"]
     assert res_ans["dsl_step_accuracy"] is None
+
+    other_trace = "I cannot determine."
+    res_oth = evaluate_reasoning_style_comparable(
+        other_trace, table=[], prompt_text=prompt, gold_answer="25%", gold_exe_ans=0.25, gen_tokens=5
+    )
+    assert res_oth["reasoning_style"] == "other"
 
 
 
