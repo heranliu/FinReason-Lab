@@ -70,3 +70,30 @@ def test_stratified_paired_bootstrap_avoids_few_cluster_collapse() -> None:
     assert ci_strat["delta_acc"]["ci_low"] < 0.0 < ci_strat["delta_acc"]["ci_high"]
     assert ci_strat["retention_rate_R"]["ci_low"] < ci_strat["retention_rate_R"]["mean"] < ci_strat["retention_rate_R"]["ci_high"]
 
+
+def test_non_inferiority_bootstrap_margin_and_clustering() -> None:
+    from finreason_lab.retention import non_inferiority_bootstrap_test
+
+    # Case 1: Point diff = -0.01 (-1.0pp, within -2.0pp margin), yet high variance -> one-sided 95% lower < -0.02 -> FAILS
+    c0_noisy = [1, 0] * 50
+    c1_noisy = list(c0_noisy)
+    # Turn 10 items off and 9 items on -> delta = -1/100 = -0.01, high discordant noise
+    for i in range(0, 20, 2):
+        c1_noisy[i] = 0  # -10
+    for i in range(1, 19, 2):
+        c1_noisy[i] = 1  # +9
+    ni_fail = non_inferiority_bootstrap_test(c0_noisy, c1_noisy, margin=0.02, n_resamples=3000, seed=42)
+    assert ni_fail["delta_acc"] == pytest.approx(-0.01)
+    assert ni_fail["one_sided_lower_bound"] < -0.02
+    assert ni_fail["non_inferiority_passed"] is False
+
+    # Case 2: Clear gain (+5.0pp) with clustered documents -> one-sided 95% lower >= -0.02 -> PASSES
+    c0_good = [1, 1, 0, 0] * 25
+    c1_good = [1, 1, 1, 0] * 25
+    docs = [f"doc_{i // 2}" for i in range(100)]
+    ni_pass = non_inferiority_bootstrap_test(c0_good, c1_good, margin=0.02, cluster_ids=docs, n_resamples=3000, seed=42)
+    assert ni_pass["delta_acc"] == pytest.approx(0.25)
+    assert ni_pass["clustered"] is True
+    assert ni_pass["one_sided_lower_bound"] >= -0.02
+    assert ni_pass["non_inferiority_passed"] is True
+

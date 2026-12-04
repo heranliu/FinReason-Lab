@@ -376,3 +376,60 @@ def test_within_sample_weight_permutation_and_teacher_stability() -> None:
     opt.step()
     t_after = teacher_forward_logits(peft_m, ids, mask)
     assert torch.allclose(t_before, t_after, atol=1e-6)
+
+
+def test_same_seed_identical_order_and_lora_init_sft_vs_kd(tmp_path: Path) -> None:
+    import json
+    from finreason_lab.sft import TrainConfig, _epoch_ordered_loader, _set_seed, run_sft
+
+    manifest = tmp_path / "m.jsonl"
+    rows = [{"id": f"ex_{i}", "prompt": f"2 + {i}?", "target": f"Step 0: add(2, {i}) = {2 + i}\n<answer>{2 + i}</answer>"} for i in range(6)]
+    manifest.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+    # Verify identical epoch batch order at seed=43
+    tok = DummyTokenizer(vocab_size=128)
+    from finreason_lab.sft import TokenizedSFTDataset
+
+    ds = TokenizedSFTDataset(rows, tokenizer=tok, max_length=128)
+    l1 = [b["input_ids"].clone() for b in _epoch_ordered_loader(ds, epoch=0, seed=43, micro_batch_size=2, pad_token_id=tok.pad_token_id)]
+    l2 = [b["input_ids"].clone() for b in _epoch_ordered_loader(ds, epoch=0, seed=43, micro_batch_size=2, pad_token_id=tok.pad_token_id)]
+    assert all(torch.equal(a, b) for a, b in zip(l1, l2))
+
+    # Verify identical initial LoRA weights for SFT vs KD when initialized with same seed=43
+    torch.manual_seed(999)
+    b1 = _make_tiny_qwen3(128)
+    torch.manual_seed(999)
+    b2 = _make_tiny_qwen3(128)
+
+    _set_seed(43)
+    m1 = get_peft_model(b1, LoraConfig(task_type=TaskType.CAUSAL_LM, r=4, lora_alpha=8, target_modules=["q_proj", "v_proj"], bias="none"))
+    _set_seed(43)
+    m2 = get_peft_model(b2, LoraConfig(task_type=TaskType.CAUSAL_LM, r=4, lora_alpha=8, target_modules=["q_proj", "v_proj"], bias="none"))
+    for (n1, p1), (n2, p2) in zip(m1.named_parameters(), m2.named_parameters()):
+        if "lora_" in n1:
+            assert n1 == n2 and torch.equal(p1.data, p2.data)
+
+    # Different seeds produce distinct initial LoRA weights
+    _set_seed(44)
+    torch.manual_seed(999)
+    b3 = _make_tiny_qwen3(128)
+    m3 = get_peft_model(b3, LoraConfig(task_type=TaskType.CAUSAL_LM, r=4, lora_alpha=8, target_modules=["q_proj", "v_proj"], bias="none"))
+    assert any(not torch.equal(p1.data, p3.data) for (n1, p1), (_, p3) in zip(m1.named_parameters(), m3.named_parameters()) if "lora_A" in n1)
+
+    # Also verify run_sft records step_logs identically formatted for both SFT and KD
+    torch.manual_seed(999)
+    bs = _make_tiny_qwen3(128)
+    torch.manual_seed(999)
+    bk = _make_tiny_qwen3(128)
+    meta_s = run_sft(
+        TrainConfig("s43", "tiny", "local", str(manifest), str(tmp_path / "s"), seed=43, num_epochs=1, max_seq_len=128, micro_batch_size=2, grad_accum_steps=1, lora_r=4, lora_alpha=8, use_kd=False, save_checkpoint_fractions=[1.0]),
+        model_override=bs,
+        tokenizer_override=tok,
+    )
+    meta_k = run_sft(
+        TrainConfig("k43", "tiny", "local", str(manifest), str(tmp_path / "k"), seed=43, num_epochs=1, max_seq_len=128, micro_batch_size=2, grad_accum_steps=1, lora_r=4, lora_alpha=8, use_kd=True, kd_weight=0.8, save_checkpoint_fractions=[1.0]),
+        model_override=bk,
+        tokenizer_override=tok,
+    )
+    assert meta_s["config"]["seed"] == 43 and meta_k["config"]["seed"] == 43
+    assert meta_s["base_weights_frozen_verified"] and meta_k["base_weights_frozen_verified"]

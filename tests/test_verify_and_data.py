@@ -142,8 +142,21 @@ def test_split_permission_guard() -> None:
         enforce_split_guard("public_test")
     with pytest.raises(PermissionError):
         enforce_split_guard("confirmatory_finqa", allow_confirmatory_test=True, frozen_config_hash=None)
+    with pytest.raises(PermissionError):
+        enforce_split_guard(
+            "confirmatory_finqa",
+            allow_confirmatory_test=True,
+            frozen_config_hash="abc123",
+            expected_config_hash="deadbeef",
+        )
     enforce_split_guard("dev")
     enforce_split_guard("public_test", allow_confirmatory_test=True, frozen_config_hash="abc123")
+    enforce_split_guard(
+        "public_test",
+        allow_confirmatory_test=True,
+        frozen_config_hash="abc123",
+        expected_config_hash="ABC123",
+    )
 
 
 def test_percentage_unit_and_magnitude_boundaries() -> None:

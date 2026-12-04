@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Sequence
+from typing import Any, Sequence
 
 import numpy as np
 from scipy.stats import binomtest
@@ -227,4 +227,63 @@ def stratified_paired_bootstrap_ci(
         "delta_acc": _summarize(deltas),
         "gain_rate_G": _summarize(valid_g),
         "retention_rate_R": _summarize(valid_r),
+    }
+
+
+def non_inferiority_bootstrap_test(
+    baseline_correct: Sequence[bool | int],
+    trained_correct: Sequence[bool | int],
+    margin: float = 0.02,
+    cluster_ids: Sequence[str] | None = None,
+    n_resamples: int = 10000,
+    seed: int = 42,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """Test whether trained - baseline >= -margin using the one-sided (1 - alpha) lower bound.
+
+    Also reports the two-sided (1 - alpha) CI so difference vs. non-inferiority are kept explicit.
+    """
+    if margin < 0:
+        raise ValueError("margin must be non-negative")
+    ret = compute_learning_retention(baseline_correct, trained_correct)
+    if ret.n == 0 or ret.delta_acc is None:
+        raise ValueError("Cannot run non-inferiority test on empty inputs")
+
+    c0 = np.asarray([1 if x else 0 for x in baseline_correct], dtype=np.int64)
+    c1 = np.asarray([1 if x else 0 for x in trained_correct], dtype=np.int64)
+    rng = np.random.default_rng(seed)
+
+    if cluster_ids is None:
+        idx_matrix = rng.integers(0, ret.n, size=(n_resamples, ret.n))
+        deltas = (c1[idx_matrix].mean(axis=1) - c0[idx_matrix].mean(axis=1)).astype(np.float64)
+    else:
+        if len(cluster_ids) != ret.n:
+            raise ValueError("cluster_ids length mismatch")
+        clusters: dict[str, list[int]] = {}
+        for i, cid in enumerate(cluster_ids):
+            clusters.setdefault(str(cid), []).append(i)
+        c0_clusters = np.asarray([int(c0[idxs].sum()) for idxs in clusters.values()], dtype=np.int64)
+        c1_clusters = np.asarray([int(c1[idxs].sum()) for idxs in clusters.values()], dtype=np.int64)
+        tot_clusters = np.asarray([len(idxs) for idxs in clusters.values()], dtype=np.int64)
+        k = len(clusters)
+        sampled = rng.integers(0, k, size=(n_resamples, k))
+        deltas = (c1_clusters[sampled].sum(axis=1) - c0_clusters[sampled].sum(axis=1)) / tot_clusters[sampled].sum(axis=1)
+
+    two_sided_low = float(np.percentile(deltas, 100.0 * (alpha / 2.0)))
+    two_sided_high = float(np.percentile(deltas, 100.0 * (1.0 - alpha / 2.0)))
+    one_sided_lower = float(np.percentile(deltas, 100.0 * alpha))
+    threshold = -float(margin)
+    return {
+        "n": ret.n,
+        "baseline_acc": float(ret.baseline_acc),
+        "trained_acc": float(ret.trained_acc),
+        "delta_acc": float(ret.delta_acc),
+        "margin": float(margin),
+        "non_inferiority_threshold": threshold,
+        "alpha": float(alpha),
+        "one_sided_lower_bound": one_sided_lower,
+        "two_sided_ci_low": two_sided_low,
+        "two_sided_ci_high": two_sided_high,
+        "non_inferiority_passed": bool(one_sided_lower >= threshold),
+        "clustered": cluster_ids is not None,
     }

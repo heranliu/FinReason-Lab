@@ -15,7 +15,7 @@ from peft import PeftModel
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from finreason_lab.cost_model import project_budget
-from finreason_lab.data import prepare_stage0_finqa, prepare_stage1_and_retention_manifests
+from finreason_lab.data import prepare_stage0_finqa, prepare_stage1_and_retention_manifests, sha256_file
 from finreason_lab.distill import apply_lora_interpolation, select_best_gamma
 from finreason_lab.evaluate import (
     benchmark_adapter_merge_hf,
@@ -205,6 +205,7 @@ def main() -> None:
         p_ev.add_argument("--fewshot-path", type=Path, default=None)
         p_ev.add_argument("--allow-confirmatory-test", action="store_true")
         p_ev.add_argument("--frozen-config-hash", type=str, default=None)
+        p_ev.add_argument("--frozen-registry", type=Path, default=None)
 
     p_mm = sub.add_parser("eval-mmlu", help="Evaluate MMLU non-finance subset via conditional log-likelihood")
     p_mm.add_argument("--config", type=Path, default=Path("configs/stage0.yaml"))
@@ -216,6 +217,7 @@ def main() -> None:
     p_mm.add_argument("--merge-adapter", action="store_true")
     p_mm.add_argument("--allow-confirmatory-test", action="store_true")
     p_mm.add_argument("--frozen-config-hash", type=str, default=None)
+    p_mm.add_argument("--frozen-registry", type=Path, default=None)
 
     p_ret = sub.add_parser("retention", help="Compute learning-retention 2x2 matrix and paired CIs")
     p_ret.add_argument("--baseline-eval", type=Path, required=True)
@@ -324,6 +326,11 @@ def main() -> None:
             ("eval-finesse", "vllm"): evaluate_finesse_mc_vllm,
         }
         fn = fn_map[(args.command, args.backend)]
+        expected_hash = (
+            sha256_file(args.frozen_registry if args.frozen_registry else args.config)
+            if args.allow_confirmatory_test or any(t in args.split.lower() for t in ("test", "confirmatory", "holdout"))
+            else None
+        )
         kwargs: dict[str, Any] = dict(
             model_name_or_path=cfg["model"]["name_or_path"],
             model_revision=cfg["model"]["revision"],
@@ -336,6 +343,7 @@ def main() -> None:
             fewshot_exemplars_path=args.fewshot_path,
             allow_confirmatory_test=args.allow_confirmatory_test,
             frozen_config_hash=args.frozen_config_hash,
+            expected_config_hash=expected_hash,
         )
         if args.backend == "hf":
             kwargs["batch_size"] = args.batch_size
@@ -357,6 +365,11 @@ def main() -> None:
 
     elif args.command == "eval-mmlu":
         cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+        expected_hash = (
+            sha256_file(args.frozen_registry if args.frozen_registry else args.config)
+            if args.allow_confirmatory_test or any(t in args.split.lower() for t in ("test", "confirmatory", "holdout"))
+            else None
+        )
         rep = evaluate_mc_loglik_hf(
             model_name_or_path=cfg["model"]["name_or_path"],
             model_revision=cfg["model"]["revision"],
@@ -368,6 +381,7 @@ def main() -> None:
             merge_adapter=args.merge_adapter,
             allow_confirmatory_test=args.allow_confirmatory_test,
             frozen_config_hash=args.frozen_config_hash,
+            expected_config_hash=expected_hash,
         )
         print(json.dumps({"status": "ok", "accuracy": rep["accuracy"], "n_total": rep["n_total"]}, indent=2))
 

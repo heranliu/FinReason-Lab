@@ -25,6 +25,7 @@ def enforce_split_guard(
     split_name: str,
     allow_confirmatory_test: bool = False,
     frozen_config_hash: str | None = None,
+    expected_config_hash: str | None = None,
 ) -> None:
     """Block accidental evaluation on test, confirmatory, or holdout splits during development."""
     low = split_name.strip().lower()
@@ -33,6 +34,11 @@ def enforce_split_guard(
             raise PermissionError(
                 f"Blocked evaluation on protected split '{split_name}'. "
                 "Confirmatory/holdout evaluation requires allow_confirmatory_test=True and a frozen_config_hash."
+            )
+        if expected_config_hash is not None and frozen_config_hash.strip().lower() != expected_config_hash.strip().lower():
+            raise PermissionError(
+                f"Blocked evaluation on protected split '{split_name}': frozen_config_hash "
+                f"('{frozen_config_hash}') does not match expected frozen hash ('{expected_config_hash}')."
             )
 
 
@@ -192,12 +198,13 @@ def _run_generative_eval_hf(
     fewshot_exemplars_path: Path | None = None,
     allow_confirmatory_test: bool = False,
     frozen_config_hash: str | None = None,
+    expected_config_hash: str | None = None,
     dataset_revision: str = "stage0",
     merge_adapter: bool = False,
     resume: bool = True,
     system_prompt_override: str | None = None,
 ) -> dict[str, Any]:
-    enforce_split_guard(split_name, allow_confirmatory_test, frozen_config_hash)
+    enforce_split_guard(split_name, allow_confirmatory_test, frozen_config_hash, expected_config_hash)
     records = load_jsonl(manifest_path)
     fewshot_exemplars = json.loads(fewshot_exemplars_path.read_text(encoding="utf-8")) if fewshot_exemplars_path else None
 
@@ -367,6 +374,9 @@ def _run_generative_eval_hf(
         "adapter_merged": bool(merge_adapter and adapter_dir is not None),
         "resumed_items": len(resumed_map),
         "split": split_name,
+        "allow_confirmatory_test": bool(allow_confirmatory_test),
+        "frozen_config_hash": frozen_config_hash,
+        "expected_config_hash": expected_config_hash,
         "enable_thinking": enable_thinking,
         "generation_config": gen_cfg,
         **agg,
@@ -400,9 +410,10 @@ def _run_generative_eval_vllm(
     fewshot_exemplars_path: Path | None = None,
     allow_confirmatory_test: bool = False,
     frozen_config_hash: str | None = None,
+    expected_config_hash: str | None = None,
     dataset_revision: str = "stage0",
 ) -> dict[str, Any]:
-    enforce_split_guard(split_name, allow_confirmatory_test, frozen_config_hash)
+    enforce_split_guard(split_name, allow_confirmatory_test, frozen_config_hash, expected_config_hash)
     import vllm  # type: ignore
     from vllm import LLM, SamplingParams  # type: ignore
     from vllm.lora.request import LoRARequest  # type: ignore
@@ -496,6 +507,9 @@ def _run_generative_eval_vllm(
         "adapter_dir": str(adapter_dir) if adapter_dir else None,
         "adapter_hash": adapter_hash,
         "split": split_name,
+        "allow_confirmatory_test": bool(allow_confirmatory_test),
+        "frozen_config_hash": frozen_config_hash,
+        "expected_config_hash": expected_config_hash,
         "enable_thinking": enable_thinking,
         "generation_config": gen_cfg,
         **agg,
@@ -866,10 +880,11 @@ def evaluate_mc_loglik_hf(
     normalize_by_length: bool = True,
     allow_confirmatory_test: bool = False,
     frozen_config_hash: str | None = None,
+    expected_config_hash: str | None = None,
     merge_adapter: bool = False,
 ) -> dict[str, Any]:
     """Evaluate MMLU multiple-choice accuracy via conditional log-likelihood (non-generative)."""
-    enforce_split_guard(split_name, allow_confirmatory_test, frozen_config_hash)
+    enforce_split_guard(split_name, allow_confirmatory_test, frozen_config_hash, expected_config_hash)
     records = load_jsonl(manifest_path)
     fewshot_map = json.loads(fewshot_dev_path.read_text(encoding="utf-8")) if fewshot_dev_path else {}
 

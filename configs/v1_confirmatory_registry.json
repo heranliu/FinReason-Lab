@@ -1,0 +1,940 @@
+{
+  "protocol_version": "finreason_v1_confirmatory_registry_v1",
+  "frozen_pre_test_open": true,
+  "baseline_commit": "cbecabfaaaf73c0e05038ce76fd783bd967537dd",
+  "base_model": {
+    "name_or_path": "Qwen/Qwen3-1.7B",
+    "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "dtype_policy": "fp16_on_t4"
+  },
+  "datasets": {
+    "finqa_test": {
+      "repo_url": "https://github.com/czyssrs/FinQA",
+      "revision": "0f16e2867befa6840783e58be38c9efb9229d742",
+      "source_file": "dataset/test.json",
+      "expected_count": 1147,
+      "evidence_mode": "oracle_gold_inds_matching_dev200",
+      "manifest_target": "data/manifests/v1_confirmatory/finqa_test_1147.jsonl"
+    },
+    "gsm8k_test": {
+      "hf_id": "openai/gsm8k",
+      "config": "main",
+      "split": "test",
+      "revision": "740312add88f781978c0658806c59bc2815b9866",
+      "expected_count": 1319,
+      "manifest_target": "data/manifests/v1_confirmatory/gsm8k_test_1319.jsonl"
+    }
+  },
+  "train_and_dev_manifests": {
+    "d1_train_1000": {
+      "path": "data/manifests/stage1/finqa_stage1_train_1000_d1.jsonl",
+      "sha256": "7c953afa849073881e5ef185d8f23244a454d443a4b6f677daa117113ecae8db"
+    },
+    "d2_train_1000": {
+      "path": "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+      "sha256": "b740e3b1d3487c5b59f3f73b03201a5c84d8a8c8b92518845815a38ac5fa51fb"
+    },
+    "finqa_dev_200": {
+      "path": "data/manifests/stage1/finqa_dev_quick_200.jsonl",
+      "sha256": "6d61219fcfd69073afe0d72bc8ca636a214cfce53835f99f289441046bcd66e8"
+    },
+    "gsm8k_dev_150": {
+      "path": "data/manifests/stage1/gsm8k_dev_quick_150.jsonl",
+      "sha256": "9137d04b8a725ae4c7a15e9a815047d01aacd21cd342ac0b568bc6386ada3d39"
+    }
+  },
+  "configs_locked": {
+    "configs/stage1_e01_d1.yaml": {
+      "sha256": "efb25d10d6c16d7788fa7873f6a1b03f2236ed478b132d518b37381cf139cc2d",
+      "parsed": {
+        "stage": "stage1",
+        "run_name": "stage1_e01_d1_seed42",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "datasets": {
+          "finqa": {
+            "repo_url": "https://github.com/czyssrs/FinQA",
+            "revision": "0f16e2867befa6840783e58be38c9efb9229d742",
+            "license": "MIT",
+            "stage1_train_pool_size": 1000,
+            "rl_reserved_pool_size": 300,
+            "supervision_format": "D1"
+          },
+          "gsm8k": {
+            "hf_id": "openai/gsm8k",
+            "revision": "740312add88f781978c0658806c59bc2815b9866",
+            "license": "MIT"
+          },
+          "finesse_bench": {
+            "repo_url": "https://github.com/LimexAILab/FINESSE-Bench",
+            "revision": "3ad5870a99a8598d2c8cae5746493adf9252da2a",
+            "code_license": "Apache-2.0",
+            "data_license": "CC BY-NC 4.0"
+          },
+          "mmlu": {
+            "hf_id": "cais/mmlu",
+            "revision": "c30699e8356da336a370243923dbaf21066bb9fe",
+            "license": "MIT"
+          }
+        },
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 42,
+          "learning_rate": 5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            0.5,
+            1.0,
+            1.5,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_weight": 0.8,
+          "temperature": 1.0,
+          "chunk_size": 512
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "max_new_tokens_thinking": 1024,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01,
+          "primary_budget_metric": "cumulative_gpu_hours",
+          "hardware": "free_colab_tesla_t4"
+        }
+      }
+    },
+    "configs/stage1_e02_d2.yaml": {
+      "sha256": "84d1c4b22ba4761cd113d00c8657c34e6af2d226f503c9bfddc02a48e9698858",
+      "parsed": {
+        "stage": "stage1",
+        "run_name": "stage1_e02_d2_seed42",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "datasets": {
+          "finqa": {
+            "repo_url": "https://github.com/czyssrs/FinQA",
+            "revision": "0f16e2867befa6840783e58be38c9efb9229d742",
+            "license": "MIT",
+            "stage1_train_pool_size": 1000,
+            "rl_reserved_pool_size": 300,
+            "supervision_format": "D2"
+          },
+          "gsm8k": {
+            "hf_id": "openai/gsm8k",
+            "revision": "740312add88f781978c0658806c59bc2815b9866",
+            "license": "MIT"
+          },
+          "finesse_bench": {
+            "repo_url": "https://github.com/LimexAILab/FINESSE-Bench",
+            "revision": "3ad5870a99a8598d2c8cae5746493adf9252da2a",
+            "code_license": "Apache-2.0",
+            "data_license": "CC BY-NC 4.0"
+          },
+          "mmlu": {
+            "hf_id": "cais/mmlu",
+            "revision": "c30699e8356da336a370243923dbaf21066bb9fe",
+            "license": "MIT"
+          }
+        },
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 42,
+          "learning_rate": 5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            0.5,
+            1.0,
+            1.5,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_weight": 0.8,
+          "temperature": 1.0,
+          "chunk_size": 512
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "max_new_tokens_thinking": 1024,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01,
+          "primary_budget_metric": "cumulative_gpu_hours",
+          "hardware": "free_colab_tesla_t4"
+        }
+      }
+    },
+    "configs/stage2_e03_lowlr.yaml": {
+      "sha256": "7e1f3c69e5ce6bdabad5e0d5ddd9e1dbc2623ed34a18e9426822839a9f304e22",
+      "parsed": {
+        "status": "frozen_stage2_e03",
+        "stage": "stage2",
+        "experiment_id": "E03",
+        "run_name": "stage2_e03_d2_lowlr_seed42",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "manifest_path": "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+        "output_dir": "experiments/stage2_e03_d2_lowlr_seed42",
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 42,
+          "learning_rate": 2.5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            0.5,
+            1.0,
+            1.5,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_weight": 0.0,
+          "temperature": 1.0,
+          "chunk_size": 128
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "max_new_tokens_thinking": 1024,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01
+        }
+      }
+    },
+    "configs/stage3_e04_kd.yaml": {
+      "sha256": "00599f21aa2f5b93eb074867b680d1a04ad3a789f0f358218eaa2a08460019ba",
+      "parsed": {
+        "status": "frozen_stage3_e04",
+        "stage": "stage3",
+        "experiment_id": "E04",
+        "run_name": "stage3_e04_kd_d2_seed42",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "manifest_path": "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+        "output_dir": "experiments/stage3_e04_kd_d2_seed42",
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 42,
+          "learning_rate": 5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            0.5,
+            1.0,
+            1.5,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_weight": 0.8,
+          "temperature": 1.0,
+          "chunk_size": 128
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "max_new_tokens_thinking": 1024,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01
+        }
+      }
+    },
+    "configs/stage4_e04b_kd05.yaml": {
+      "sha256": "ae1a492ab554e621281f8aa38a5dd7f46237fe7101a8557790039498a41b5b52",
+      "parsed": {
+        "status": "frozen_stage4_e04b",
+        "stage": "stage4",
+        "experiment_id": "E04b",
+        "run_name": "stage4_e04b_kd05_d2_seed42",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "manifest_path": "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+        "output_dir": "experiments/stage4_e04b_kd05_d2_seed42",
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 42,
+          "learning_rate": 5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            0.5,
+            1.0,
+            1.5,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_weight": 0.5,
+          "temperature": 1.0,
+          "chunk_size": 128
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "max_new_tokens_thinking": 1024,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01
+        }
+      }
+    },
+    "configs/stage4c2_e04m.yaml": {
+      "sha256": "072ee72de8aaaa07e40b618ce65ffad5ac0c5f884fc5653bd3cf19139035a995",
+      "parsed": {
+        "status": "frozen_stage4c2_e04m",
+        "stage": "stage4c2",
+        "experiment_id": "E04m",
+        "run_name": "stage4c2_e04m_d2_seed42",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "manifest_path": "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+        "output_dir": "experiments/stage4c2_e04m_d2_seed42",
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 42,
+          "learning_rate": 5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            1.0,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_mode": "fixed",
+          "kd_weight": 0.648848429530859,
+          "temperature": 1.0,
+          "chunk_size": 128
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "max_new_tokens_thinking": 1024,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01
+        }
+      }
+    },
+    "configs/stage4c2_e04s.yaml": {
+      "sha256": "0607b4117e94a994d5de6d1a33406640b6aa977eb9dbf13b7cddeff53961ddae",
+      "parsed": {
+        "status": "frozen_stage4c2_e04s",
+        "stage": "stage4c2",
+        "experiment_id": "E04s",
+        "run_name": "stage4c2_e04s_d2_seed42",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "manifest_path": "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+        "output_dir": "experiments/stage4c2_e04s_d2_seed42",
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 42,
+          "learning_rate": 5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            1.0,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_mode": "conflict_aware",
+          "kd_weight": 0.8,
+          "surprise_threshold": 1.07576,
+          "high_conflict_weight": 0.2,
+          "low_conflict_weight": 0.8,
+          "permute_seed": 42,
+          "temperature": 1.0,
+          "chunk_size": 128
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "max_new_tokens_thinking": 1024,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01
+        }
+      }
+    },
+    "configs/stage5_e02_d2_seed43.yaml": {
+      "sha256": "4ada3ff9c26a07a36c272392e9314f63fc9af5f529db80f64ec1b0a90f8d64fe",
+      "parsed": {
+        "status": "frozen_stage5_confirmatory",
+        "stage": "stage5",
+        "experiment_id": "E02_seed43",
+        "run_name": "stage5_e02_d2_seed43",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "manifest_path": "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+        "output_dir": "experiments/stage5_e02_d2_seed43",
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 43,
+          "learning_rate": 5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            1.0,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_weight": 0.8,
+          "temperature": 1.0,
+          "chunk_size": 512
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01
+        }
+      }
+    },
+    "configs/stage5_e02_d2_seed44.yaml": {
+      "sha256": "f36c1378f27bf1d65e591b06ee209df7e2db869abdee66ab0616806ecb36b278",
+      "parsed": {
+        "status": "frozen_stage5_confirmatory",
+        "stage": "stage5",
+        "experiment_id": "E02_seed44",
+        "run_name": "stage5_e02_d2_seed44",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "manifest_path": "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+        "output_dir": "experiments/stage5_e02_d2_seed44",
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 44,
+          "learning_rate": 5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            1.0,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_weight": 0.8,
+          "temperature": 1.0,
+          "chunk_size": 512
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01
+        }
+      }
+    },
+    "configs/stage5_e04_kd_seed43.yaml": {
+      "sha256": "c193cc3419c8249643de06733f4ad7f31075495ce58e45986b90ce6a21700756",
+      "parsed": {
+        "status": "frozen_stage5_confirmatory",
+        "stage": "stage5",
+        "experiment_id": "E04_seed43",
+        "run_name": "stage5_e04_kd_d2_seed43",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "manifest_path": "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+        "output_dir": "experiments/stage5_e04_kd_d2_seed43",
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 43,
+          "learning_rate": 5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            1.0,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_weight": 0.8,
+          "temperature": 1.0,
+          "chunk_size": 128
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01
+        }
+      }
+    },
+    "configs/stage5_e04_kd_seed44.yaml": {
+      "sha256": "73321e1eadb918c3a5947d8f22f6de49ffa96316925abe9529919d1530caf6f3",
+      "parsed": {
+        "status": "frozen_stage5_confirmatory",
+        "stage": "stage5",
+        "experiment_id": "E04_seed44",
+        "run_name": "stage5_e04_kd_d2_seed44",
+        "model": {
+          "name_or_path": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "enable_thinking": false,
+          "dtype": "fp16"
+        },
+        "manifest_path": "data/manifests/stage1/finqa_stage1_train_1000_d2.jsonl",
+        "output_dir": "experiments/stage5_e04_kd_d2_seed44",
+        "lora": {
+          "r": 16,
+          "alpha": 32,
+          "dropout": 0.0,
+          "target_modules": [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj"
+          ]
+        },
+        "training": {
+          "seed": 44,
+          "learning_rate": 5e-05,
+          "num_epochs": 2,
+          "max_seq_len": 2048,
+          "micro_batch_size": 1,
+          "grad_accum_steps": 8,
+          "warmup_ratio": 0.05,
+          "weight_decay": 0.0,
+          "max_grad_norm": 1.0,
+          "lr_scheduler_type": "cosine",
+          "loss_reduction_policy": "per_sample_mean_over_window",
+          "save_checkpoint_epochs": [
+            1.0,
+            2.0
+          ]
+        },
+        "distillation": {
+          "kd_weight": 0.8,
+          "temperature": 1.0,
+          "chunk_size": 128
+        },
+        "evaluation": {
+          "max_new_tokens_non_thinking": 512,
+          "do_sample": false,
+          "batch_size": 8,
+          "merge_adapter_for_hf_eval": true,
+          "answer_tolerance": 0.01
+        }
+      }
+    }
+  },
+  "existing_adapters_locked": {
+    "E01": {
+      "adapter_dir": "experiments/stage1_e01_d1_seed42/adapter",
+      "run_id": "stage1_e01_d1_seed42_fb82d7af",
+      "adapter_sha256": "1947c739b472dc77c7de3f76a596016b442396118e7c92bcfa320978f47a77e7",
+      "run_metadata_sha256": "2c3f010d51597c39ebb10c575ae1a24f332a1a73e22c1c0662c14e80d9256d2c",
+      "lora_delta_norm_after": 2.465889608806934,
+      "seed": 42
+    },
+    "E02_seed42": {
+      "adapter_dir": "experiments/stage1_e02_d2_seed42/adapter",
+      "run_id": "stage1_e02_d2_seed42_0b1062b9",
+      "adapter_sha256": "6094534f2a5c887150d6bf82a1ef326f94bdb399c4320b1f0d942268e01f7b78",
+      "run_metadata_sha256": "bcffbb091a1f3d13255e087a7949e2064c327a5d9e266af0676e01f53390ae18",
+      "lora_delta_norm_after": 3.900426580791522,
+      "seed": 42
+    },
+    "E03": {
+      "adapter_dir": "experiments/stage2_e03_d2_lowlr_seed42/adapter",
+      "run_id": "stage2_e03_d2_lowlr_seed42_bc073518",
+      "adapter_sha256": "16cb250c6da18ff888e29be576e531a2901bb26341e24ad1312be93192d6919e",
+      "run_metadata_sha256": "450e50281d42bce7d142ceb209f8cc6d3132e6d44c36da952f1c99d03bf9b547",
+      "lora_delta_norm_after": 2.737236368284163,
+      "seed": 42
+    },
+    "E04_seed42": {
+      "adapter_dir": "experiments/stage3_e04_kd_d2_seed42/adapter",
+      "run_id": "stage3_e04_kd_d2_seed42_b32a180e",
+      "adapter_sha256": "927f58be4f6bef0fc706c6fabea4d9d0709ffc7cfba4f11026d4e2e372795bd9",
+      "run_metadata_sha256": "b533711d2099df191877d74391d65539289a8f1a48caf0de8578fd2ff6ee7da9",
+      "lora_delta_norm_after": 3.076734578044235,
+      "seed": 42
+    },
+    "E04b_seed42": {
+      "adapter_dir": "experiments/stage4_e04b_kd05_d2_seed42/adapter",
+      "run_id": "stage4_e04b_kd05_d2_seed42_e3aa5ad9",
+      "adapter_sha256": "80449b9fe59655e0b7e5f256756573aa7b28bc87cb04207a814821bd29727378",
+      "run_metadata_sha256": "b4435ff7195894f7088efbb95ebd5bd511edaaf6a9f46e2a1c72b325a3da675c",
+      "lora_delta_norm_after": 3.504024431192924,
+      "seed": 42
+    },
+    "E04m_seed42": {
+      "adapter_dir": "experiments/stage4c2_e04m_d2_seed42/adapter",
+      "run_id": "stage4c2_e04m_d2_seed42_10ab96ea",
+      "adapter_sha256": "14f455561928feb3cdf40d22d3cb3b852ef5be35401b5c31a60ff7fc48475db1",
+      "run_metadata_sha256": "c822e551580bdd9a2af54cebc15549b26c96549722bb025dc72ea3bc650c5de0",
+      "lora_delta_norm_after": 3.347180321696363,
+      "seed": 42
+    },
+    "E04s_seed42": {
+      "adapter_dir": "experiments/stage4c2_e04s_d2_seed42/adapter",
+      "run_id": "stage4c2_e04s_d2_seed42_e39725ba",
+      "adapter_sha256": "93635697b8f8554cbdef4588a2ba011da7472c7c3b4ec4bf8376d90f9210e735",
+      "run_metadata_sha256": "42731bb44dd4d5afd186c839789002145e6b5232cc11d03397c167a238ef3ccf",
+      "lora_delta_norm_after": 3.753317612633491,
+      "seed": 42
+    }
+  },
+  "multiseed_schedule": {
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "pairs": [
+      {
+        "seed": 42,
+        "e02_config": "configs/stage1_e02_d2.yaml",
+        "e04_config": "configs/stage3_e04_kd.yaml",
+        "status": "trained_in_stage1_3"
+      },
+      {
+        "seed": 43,
+        "e02_config": "configs/stage5_e02_d2_seed43.yaml",
+        "e04_config": "configs/stage5_e04_kd_seed43.yaml",
+        "status": "scheduled"
+      },
+      {
+        "seed": 44,
+        "e02_config": "configs/stage5_e02_d2_seed44.yaml",
+        "e04_config": "configs/stage5_e04_kd_seed44.yaml",
+        "status": "scheduled"
+      }
+    ],
+    "invariants": [
+      "identical_base_revision_70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      "identical_d2_train_manifest_1000",
+      "identical_lora_r16_alpha32_dropout0_fp16_lr5e-5_mbs1_ga8_steps250",
+      "same_seed_identical_epoch_order_and_lora_initialization",
+      "final_checkpoint_ep2p0_step250_selected_without_tuning"
+    ]
+  },
+  "eval_protocol": {
+    "enable_thinking": false,
+    "system_prompt": "You are a careful financial reasoning assistant. Solve the problem using only the provided financial evidence, and wrap the final answer in <answer>...</answer>.",
+    "system_prompt_sha256": "e9e54236cb6416536d6c7cf29a942850be2c8e60c510b74dbc331c95058ad0e7",
+    "finqa_user_instruction": "Use the provided financial evidence to answer the question. Provide the final answer inside <answer>...</answer>.",
+    "d1_user_instruction": "Answer the financial question based on the provided evidence. Output only the final answer wrapped in <answer>...</answer>.",
+    "d2_user_instruction": "Solve the financial question based on the provided evidence. Show concise calculation steps, then output the final answer wrapped in <answer>...</answer>.",
+    "gsm8k_prompt_prefix": "Solve the grade-school math problem carefully and wrap the final numeric answer in <answer>...</answer>.",
+    "decoding": {
+      "do_sample": false,
+      "temperature": 0.0,
+      "max_new_tokens": 512,
+      "batch_size": 8,
+      "merge_adapter": true
+    },
+    "scorer_version": "stage4_p0_v1_strict_and_semantic_locked",
+    "reasoning_style_taxonomy": "6_class_comparable_separate_grounding_and_nl_overlap"
+  },
+  "statistical_protocol": {
+    "finqa_bootstrap": {
+      "method": "cluster_paired",
+      "cluster_key": "doc_id",
+      "n_resamples": 10000,
+      "seed": 42,
+      "alpha": 0.05
+    },
+    "gsm8k_bootstrap": {
+      "method": "item_paired",
+      "n_resamples": 10000,
+      "seed": 42,
+      "alpha": 0.05
+    },
+    "discordant_pairs_test": "exact_two_sided_mcnemar",
+    "finqa_non_inferiority": {
+      "margin": 0.02,
+      "threshold": -0.02,
+      "criterion": "one_sided_95_lower_bound >= -0.02"
+    },
+    "multiseed_aggregation": "report_per_seed_plus_mean_sd_without_pooling_identical_test_items_across_seeds"
+  },
+  "priority_tiers": {
+    "tier1_mandatory_core_seed42": [
+      "E00",
+      "E02_seed42",
+      "E04_seed42",
+      "E04m_seed42"
+    ],
+    "tier2_multiseed_seed43": [
+      "E02_seed43",
+      "E04_seed43"
+    ],
+    "tier3_multiseed_seed44": [
+      "E02_seed44",
+      "E04_seed44"
+    ],
+    "tier4_supplementary_controls": [
+      "E01_seed42",
+      "E03_seed42",
+      "E05_interp_gamma0.75_seed42"
+    ],
+    "excluded_from_new_training": [
+      "E04b",
+      "E04s"
+    ]
+  },
+  "governance_rules": [
+    "No edits to algorithms, hyperparameters, prompts, scorers, or selection criteria after reading formal test splits.",
+    "Record exact colab usage CU balance before and after every GPU session in reports/stage0/compute_ledger.csv."
+  ]
+}
