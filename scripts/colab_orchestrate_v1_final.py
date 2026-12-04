@@ -31,6 +31,7 @@ def _run_colab(
     stream: bool = True,
     check: bool = True,
     timeout: int | None = None,
+    idle_timeout: int | None = 420,
 ) -> subprocess.CompletedProcess[str]:
     cmd = [COLAB_EXE, "--auth", "oauth2", *args]
     print(f"\n[colab] $ {' '.join(cmd)}", flush=True)
@@ -44,26 +45,57 @@ def _run_colab(
             bufsize=1,
         )
         timed_out = False
+        kill_lock = threading.Lock()
 
-        def _kill() -> None:
+        def _kill(reason: str) -> None:
             nonlocal timed_out
-            timed_out = True
-            print(f"\n[warn] Command exceeded {timeout}s timeout; terminating...", flush=True)
-            proc.kill()
+            with kill_lock:
+                if proc.poll() is not None:
+                    return
+                timed_out = True
+                print(f"\n[warn] {reason}; terminating hung colab.exe subprocess...", flush=True)
+                proc.kill()
 
-        timer = threading.Timer(float(timeout), _kill) if timeout is not None else None
-        if timer is not None:
-            timer.start()
+        total_timer = threading.Timer(float(timeout), lambda: _kill(f"Exceeded {timeout}s total timeout")) if timeout is not None else None
+        if total_timer is not None:
+            total_timer.daemon = True
+            total_timer.start()
+
+        idle_timer_holder: list[threading.Timer | None] = [None]
+
+        def _reset_idle() -> None:
+            if idle_timeout is None:
+                return
+            with kill_lock:
+                if idle_timer_holder[0] is not None:
+                    idle_timer_holder[0].cancel()
+                t = threading.Timer(float(idle_timeout), lambda: _kill(f"No stdout activity for {idle_timeout}s"))
+                t.daemon = True
+                t.start()
+                idle_timer_holder[0] = t
+
+        _reset_idle()
+        crash_timer: threading.Timer | None = None
         out_lines: list[str] = []
         assert proc.stdout is not None
         try:
             for line in proc.stdout:
                 print(line, end="", flush=True)
                 out_lines.append(line)
+                _reset_idle()
+                if crash_timer is None and ("RuntimeError: Connection was lost." in line or "HTTPError" in line or "RemoteDisconnected" in line):
+                    crash_timer = threading.Timer(4.0, lambda: _kill("Detected crashed colab.exe hanging on background WS thread"))
+                    crash_timer.daemon = True
+                    crash_timer.start()
             rc = proc.wait()
         finally:
-            if timer is not None:
-                timer.cancel()
+            with kill_lock:
+                if total_timer is not None:
+                    total_timer.cancel()
+                if idle_timer_holder[0] is not None:
+                    idle_timer_holder[0].cancel()
+                if crash_timer is not None:
+                    crash_timer.cancel()
         if timed_out and rc == 0:
             rc = 124
         if check and rc != 0:
@@ -316,14 +348,16 @@ def run_job(job: str) -> None:
 
             for attempt in range(1, 3):
                 try:
-                    _run_colab(["new", "--gpu", "T4", "-s", session_name], timeout=180)
+                    _run_colab(["new", "--gpu", "T4", "-s", session_name], timeout=180, idle_timeout=180)
                     break
                 except subprocess.CalledProcessError:
                     if attempt == 2:
                         raise
                     time.sleep(15)
 
+            time.sleep(4)
             _upload_with_retry(session_name, tar_path, "/content/payload.tar.gz")
+            time.sleep(2)
 
             if job in TRAIN_JOBS:
                 drv = tmp_dir / f"driver_{job}.py"
