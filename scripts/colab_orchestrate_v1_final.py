@@ -1,8 +1,12 @@
 """Local controller orchestrating Colab Pro T4 sessions for FinReason-Lab V1.0 closure.
 
-Uses short-lived exec only to extract payload & spawn a detached background process on the Colab VM,
-then polls log & completion artifacts over plain HTTPS `colab download` so long 30-60 min GPU runs
-are completely immune to Colab WebSocket drops.
+Architecture:
+1. Short `exec` unpacks payload (idempotent) and launches `bg_wrapper_<tag>.py` in a detached session,
+   then runs a lightweight foreground tail/heartbeat loop inside Jupyter so Colab does NOT
+   reclaim the VM for notebook inactivity.
+2. Locally, a background thread keeps the foreground `exec` heartbeat alive (auto-reattaching if WS
+   drops), while the main thread polls `/content/v1_<tag>_done.json` and mirrors `.partial.jsonl`
+   over plain HTTPS `colab download` every 20s / 180s, failing fast if the session vanishes.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ def _run_colab(
     stream: bool = True,
     check: bool = True,
     timeout: int | None = 300,
+    idle_timeout: int | None = 240,
 ) -> subprocess.CompletedProcess[str]:
     cmd = [COLAB_EXE, "--auth", "oauth2", *args]
     if stream:
@@ -50,29 +55,59 @@ def _run_colab(
         timed_out = False
         kill_lock = threading.Lock()
 
-        def _kill() -> None:
+        def _kill(reason: str) -> None:
             nonlocal timed_out
             with kill_lock:
                 if proc.poll() is not None:
                     return
                 timed_out = True
+                print(f"\n[warn] {reason}; terminating colab.exe...", flush=True)
                 proc.kill()
 
-        timer = threading.Timer(float(timeout), _kill) if timeout is not None else None
-        if timer is not None:
-            timer.daemon = True
-            timer.start()
+        total_timer = threading.Timer(float(timeout), lambda: _kill(f"Exceeded {timeout}s")) if timeout is not None else None
+        if total_timer is not None:
+            total_timer.daemon = True
+            total_timer.start()
+
+        idle_holder: list[threading.Timer | None] = [None]
+
+        def _reset_idle() -> None:
+            if idle_timeout is None:
+                return
+            with kill_lock:
+                if idle_holder[0] is not None:
+                    idle_holder[0].cancel()
+                t = threading.Timer(float(idle_timeout), lambda: _kill(f"No stdout for {idle_timeout}s"))
+                t.daemon = True
+                t.start()
+                idle_holder[0] = t
+
+        _reset_idle()
+        crash_timer: threading.Timer | None = None
         out_lines: list[str] = []
         assert proc.stdout is not None
         try:
             for line in proc.stdout:
                 print(line, end="", flush=True)
                 out_lines.append(line)
+                _reset_idle()
+                if crash_timer is None and (
+                    "RuntimeError: Connection was lost." in line
+                    or "RemoteDisconnected" in line
+                    or "HTTPError" in line
+                ):
+                    crash_timer = threading.Timer(4.0, lambda: _kill("Detected hung WS thread after traceback"))
+                    crash_timer.daemon = True
+                    crash_timer.start()
             rc = proc.wait()
         finally:
             with kill_lock:
-                if timer is not None:
-                    timer.cancel()
+                if total_timer is not None:
+                    total_timer.cancel()
+                if idle_holder[0] is not None:
+                    idle_holder[0].cancel()
+                if crash_timer is not None:
+                    crash_timer.cancel()
         if timed_out and rc == 0:
             rc = 124
         if check and rc != 0:
@@ -145,7 +180,7 @@ def _upload_with_retry(session_name: str, local_path: Path, remote_path: str, ch
     if size_bytes <= chunk_size:
         for attempt in range(1, 4):
             try:
-                _run_colab(["upload", "-s", session_name, str(local_path), remote_path], timeout=180)
+                _run_colab(["upload", "-s", session_name, str(local_path), remote_path], timeout=180, idle_timeout=180)
                 return
             except subprocess.CalledProcessError as exc:
                 if attempt == 3:
@@ -164,7 +199,7 @@ def _upload_with_retry(session_name: str, local_path: Path, remote_path: str, ch
             rem_part = f"{remote_path}.part{idx}"
             for attempt in range(1, 4):
                 try:
-                    _run_colab(["upload", "-s", session_name, str(pfile), rem_part], timeout=180)
+                    _run_colab(["upload", "-s", session_name, str(pfile), rem_part], timeout=180, idle_timeout=180)
                     break
                 except subprocess.CalledProcessError as exc:
                     if attempt == 3:
@@ -216,7 +251,7 @@ finally:
 '''
 
     launcher_code = f'''
-import os, subprocess, sys, tarfile
+import os, subprocess, sys, tarfile, time
 from pathlib import Path
 
 workdir = Path("/content/FinReason-Lab")
@@ -249,17 +284,20 @@ wrapper_p = Path("/content/bg_wrapper_{tag}.py")
 wrapper_p.write_text({wrapper_code!r}, encoding="utf-8")
 
 pid_p = Path("{pid_path}")
-already_running = False
-if pid_p.exists():
-    try:
-        old_pid = int(pid_p.read_text().strip())
-        os.kill(old_pid, 0)
-        already_running = True
-    except Exception:
-        already_running = False
+done_p = Path("{done_path}")
+log_p = Path("{log_path}")
 
-if not already_running and not Path("{done_path}").exists():
-    log_f = open("{log_path}", "w", encoding="utf-8", buffering=1)
+def _pid_alive(p: Path) -> bool:
+    if not p.exists():
+        return False
+    try:
+        os.kill(int(p.read_text().strip()), 0)
+        return True
+    except Exception:
+        return False
+
+if not _pid_alive(pid_p) and not done_p.exists():
+    log_f = open(log_p, "w", encoding="utf-8", buffering=1)
     p = subprocess.Popen(
         [sys.executable, "-u", str(wrapper_p)],
         stdin=subprocess.DEVNULL,
@@ -270,54 +308,25 @@ if not already_running and not Path("{done_path}").exists():
     pid_p.write_text(str(p.pid))
     print(f"[remote] Spawned detached PID {{p.pid}} for {tag}", flush=True)
 else:
-    print(f"[remote] Process already running or done for {tag}", flush=True)
+    print(f"[remote] Attached heartbeat to live/done {tag}", flush=True)
+
+# Foreground Jupyter heartbeat loop (chunks <= 8 min) so Colab does not idle-reclaim the VM
+t_loop = time.time()
+while not done_p.exists() and (time.time() - t_loop < 480):
+    if not _pid_alive(pid_p) and not done_p.exists():
+        time.sleep(2)
+        break
+    print(f"[heartbeat] {tag} alive", flush=True)
+    time.sleep(20)
 '''
     driver_path.write_text(launcher_code.strip() + "\n", encoding="utf-8")
-
-
-def _poll_detached_task(session_name: str, job: str, task: str, tmp_dir: Path, max_wait_sec: int = 3600) -> None:
-    tag = f"{job}_{task}"
-    rem_log = f"/content/v1_{tag}.log"
-    rem_done = f"/content/v1_{tag}_done.json"
-    rem_tar = f"/content/v1_{tag}.tar.gz"
-    loc_log = tmp_dir / f"v1_{tag}.log"
-    loc_done = tmp_dir / f"v1_{tag}_done.json"
-    printed_len = 0
-    t_start = time.time()
-
-    while time.time() - t_start < max_wait_sec:
-        time.sleep(20)
-        # Stream new log lines via plain HTTP download
-        dl_log = _run_colab(["download", "-s", session_name, rem_log, str(loc_log)], stream=False, check=False, timeout=60)
-        if dl_log.returncode == 0 and loc_log.exists():
-            txt = loc_log.read_text(encoding="utf-8", errors="replace")
-            if len(txt) > printed_len:
-                print(txt[printed_len:], end="", flush=True)
-                printed_len = len(txt)
-
-        dl_done = _run_colab(["download", "-s", session_name, rem_done, str(loc_done)], stream=False, check=False, timeout=60)
-        if dl_done.returncode == 0 and loc_done.exists():
-            # Final log flush
-            dl_log = _run_colab(["download", "-s", session_name, rem_log, str(loc_log)], stream=False, check=False, timeout=60)
-            if dl_log.returncode == 0 and loc_log.exists():
-                txt = loc_log.read_text(encoding="utf-8", errors="replace")
-                if len(txt) > printed_len:
-                    print(txt[printed_len:], end="", flush=True)
-            info = json.loads(loc_done.read_text(encoding="utf-8"))
-            if not _extract_remote_archive(session_name, rem_tar, tmp_dir):
-                raise RuntimeError(f"Failed downloading archive {rem_tar}")
-            if int(info.get("rc", -1)) != 0:
-                raise RuntimeError(f"Remote job {tag} exited with rc={info.get('rc')}")
-            return
-
-    raise TimeoutError(f"Detached job {tag} exceeded {max_wait_sec}s")
 
 
 def _extract_remote_archive(session_name: str, remote_tar: str, tmp_dir: Path) -> bool:
     local_tar = tmp_dir / Path(remote_tar).name
     for attempt in range(1, 4):
         try:
-            _run_colab(["download", "-s", session_name, remote_tar, str(local_tar)], timeout=300)
+            _run_colab(["download", "-s", session_name, remote_tar, str(local_tar)], stream=False, check=True, timeout=300)
             if local_tar.exists() and local_tar.stat().st_size > 0:
                 with tarfile.open(local_tar, "r:gz") as tf:
                     tf.extractall(REPO_ROOT)
@@ -327,6 +336,84 @@ def _extract_remote_archive(session_name: str, remote_tar: str, tmp_dir: Path) -
             print(f"[warn] Download attempt {attempt}/3 failed for {remote_tar}: {exc}", flush=True)
             time.sleep(5)
     return False
+
+
+def _run_with_heartbeat_and_poll(session_name: str, job: str, task: str, tmp_dir: Path, max_wait_sec: int = 3600) -> None:
+    tag = f"{job}_{task}"
+    rem_log = f"/content/v1_{tag}.log"
+    rem_done = f"/content/v1_{tag}_done.json"
+    rem_tar = f"/content/v1_{tag}.tar.gz"
+    loc_log = tmp_dir / f"v1_{tag}.log"
+    loc_done = tmp_dir / f"v1_{tag}_done.json"
+    drv = tmp_dir / f"launch_{tag}.py"
+    _write_bg_launcher(drv, job, task)
+
+    stop_event = threading.Event()
+
+    def _heartbeat_worker() -> None:
+        while not stop_event.is_set():
+            try:
+                _run_colab(["exec", "-s", session_name, "--timeout", "0", "-f", str(drv)], stream=False, check=False, timeout=540, idle_timeout=180)
+            except Exception:
+                pass
+            if not stop_event.is_set():
+                time.sleep(5)
+
+    hb_thread = threading.Thread(target=_heartbeat_worker, daemon=True)
+    hb_thread.start()
+
+    printed_len = 0
+    t_start = time.time()
+    last_partial_backup = time.time()
+    out_dir = EVAL_JOBS[job]["out_dir"] if job in EVAL_JOBS else None
+
+    try:
+        while time.time() - t_start < max_wait_sec:
+            time.sleep(20)
+            dl_log = _run_colab(["download", "-s", session_name, rem_log, str(loc_log)], stream=False, check=False, timeout=60)
+            combined_err = (dl_log.stdout or "") + (dl_log.stderr or "")
+            if "not found" in combined_err and f"Session '{session_name}'" in combined_err:
+                raise RuntimeError(f"Colab session '{session_name}' disappeared while running {tag}.")
+
+            if dl_log.returncode == 0 and loc_log.exists():
+                txt = loc_log.read_text(encoding="utf-8", errors="replace")
+                if len(txt) > printed_len:
+                    print(txt[printed_len:], end="", flush=True)
+                    printed_len = len(txt)
+
+            # Periodically mirror .partial.jsonl locally every 180s for eval tasks
+            if out_dir and task in ("finqa", "gsm8k") and (time.time() - last_partial_backup > 180):
+                p_name = "finqa_test_1147.json.partial.jsonl" if task == "finqa" else "gsm8k_test_1319.json.partial.jsonl"
+                _run_colab(
+                    ["download", "-s", session_name, f"/content/FinReason-Lab/{out_dir}/{p_name}", str(REPO_ROOT / out_dir / p_name)],
+                    stream=False,
+                    check=False,
+                    timeout=90,
+                )
+                last_partial_backup = time.time()
+
+            dl_done = _run_colab(["download", "-s", session_name, rem_done, str(loc_done)], stream=False, check=False, timeout=60)
+            done_err = (dl_done.stdout or "") + (dl_done.stderr or "")
+            if "not found" in done_err and f"Session '{session_name}'" in done_err:
+                raise RuntimeError(f"Colab session '{session_name}' disappeared while polling {rem_done}.")
+
+            if dl_done.returncode == 0 and loc_done.exists():
+                stop_event.set()
+                dl_log = _run_colab(["download", "-s", session_name, rem_log, str(loc_log)], stream=False, check=False, timeout=60)
+                if dl_log.returncode == 0 and loc_log.exists():
+                    txt = loc_log.read_text(encoding="utf-8", errors="replace")
+                    if len(txt) > printed_len:
+                        print(txt[printed_len:], end="", flush=True)
+                info = json.loads(loc_done.read_text(encoding="utf-8"))
+                if not _extract_remote_archive(session_name, rem_tar, tmp_dir):
+                    raise RuntimeError(f"Failed downloading archive {rem_tar}")
+                if int(info.get("rc", -1)) != 0:
+                    raise RuntimeError(f"Remote job {tag} exited with rc={info.get('rc')}")
+                return
+
+        raise TimeoutError(f"Job {tag} exceeded {max_wait_sec}s")
+    finally:
+        stop_event.set()
 
 
 def _eval_is_done(job: str, task: str) -> bool:
@@ -382,7 +469,7 @@ def run_job(job: str) -> None:
 
             for attempt in range(1, 3):
                 try:
-                    _run_colab(["new", "--gpu", "T4", "-s", session_name], timeout=180)
+                    _run_colab(["new", "--gpu", "T4", "-s", session_name], timeout=180, idle_timeout=180)
                     break
                 except subprocess.CalledProcessError:
                     if attempt == 2:
@@ -394,17 +481,7 @@ def run_job(job: str) -> None:
             time.sleep(2)
 
             if job in TRAIN_JOBS:
-                drv = tmp_dir / f"launch_{job}.py"
-                _write_bg_launcher(drv, job, "all")
-                for a in range(1, 3):
-                    try:
-                        _run_colab(["exec", "-s", session_name, "--timeout", "0", "-f", str(drv)], timeout=300)
-                        break
-                    except subprocess.CalledProcessError:
-                        if a == 2:
-                            raise
-                        time.sleep(5)
-                _poll_detached_task(session_name, job, "all", tmp_dir, max_wait_sec=3600)
+                _run_with_heartbeat_and_poll(session_name, job, "all", tmp_dir, max_wait_sec=3600)
                 rdir = REPO_ROOT / TRAIN_JOBS[job]["out_dir"]
                 ck250 = rdir / "checkpoint_step_250"
                 ck250.mkdir(parents=True, exist_ok=True)
@@ -417,17 +494,7 @@ def run_job(job: str) -> None:
             else:
                 tasks = [t for t in ("finqa", "gsm8k") if not _eval_is_done(job, t)]
                 for t in tasks:
-                    drv = tmp_dir / f"launch_{job}_{t}.py"
-                    _write_bg_launcher(drv, job, t)
-                    for a in range(1, 3):
-                        try:
-                            _run_colab(["exec", "-s", session_name, "--timeout", "0", "-f", str(drv)], timeout=300)
-                            break
-                        except subprocess.CalledProcessError:
-                            if a == 2:
-                                raise
-                            time.sleep(5)
-                    _poll_detached_task(session_name, job, t, tmp_dir, max_wait_sec=4200)
+                    _run_with_heartbeat_and_poll(session_name, job, t, tmp_dir, max_wait_sec=4200)
                 status_str = "completed"
                 notes_str = f"{job} FinQA-1147 & GSM8K-1319 completed locally"
 
@@ -438,7 +505,7 @@ def run_job(job: str) -> None:
     finally:
         wall_min = (time.time() - t0) / 60.0
         try:
-            _run_colab(["stop", "-s", session_name], check=False, timeout=90)
+            _run_colab(["stop", "-s", session_name], stream=False, check=False, timeout=90)
         except Exception:
             pass
         time.sleep(4)
