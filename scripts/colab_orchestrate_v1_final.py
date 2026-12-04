@@ -236,20 +236,18 @@ else:
 """
 
     archive_tag = f"/content/v1_{job}_{task}.tar.gz"
-    pack_block = f"""
-rep_tar = Path("{archive_tag}")
-rp = workdir / "{out_dir}"
-with tarfile.open(rep_tar, "w:gz") as tf:
-    if rp.exists():
-        for p in sorted(rp.rglob("*")):
-            if not p.is_file():
-                continue
-            if p.suffix in (".json", ".jsonl") or p.name.endswith(".partial.jsonl"):
-                tf.add(p, arcname=str(p.relative_to(workdir)))
-            elif "{job}" in {set(TRAIN_JOBS)!r} and "adapter" in p.parts and p.name in ("adapter_config.json", "adapter_model.safetensors", "README.md"):
-                tf.add(p, arcname=str(p.relative_to(workdir)))
-print(f"[remote] Packed {{rep_tar}}: {{rep_tar.stat().st_size / 1024:.1f}} KB", flush=True)
-"""
+    pack_block = f"""    rep_tar = Path("{archive_tag}")
+    rp = workdir / "{out_dir}"
+    with tarfile.open(rep_tar, "w:gz") as tf:
+        if rp.exists():
+            for p in sorted(rp.rglob("*")):
+                if not p.is_file():
+                    continue
+                if p.suffix in (".json", ".jsonl") or p.name.endswith(".partial.jsonl"):
+                    tf.add(p, arcname=str(p.relative_to(workdir)))
+                elif "{job}" in {set(TRAIN_JOBS)!r} and "adapter" in p.parts and p.name in ("adapter_config.json", "adapter_model.safetensors", "README.md"):
+                    tf.add(p, arcname=str(p.relative_to(workdir)))
+    print(f"[remote] Packed {{rep_tar}}: {{rep_tar.stat().st_size / 1024:.1f}} KB", flush=True)"""
     code = f"""
 import os, subprocess, sys, tarfile
 from pathlib import Path
