@@ -1,0 +1,46 @@
+{
+  "status": "completed",
+  "registry_sha256": "a3fc1151b656599fac6e181734445f23b09af256d1beab38b79cf8112064b36f",
+  "manifests": {
+    "finqa_raw_test_json": {
+      "path": "data/raw/finqa/test.json",
+      "count": 1147,
+      "sha256": "831dbfb2e785dbc227f895ce3f24046433467aec67b09db2bd6ac7692a8a30dc"
+    },
+    "finqa_test_1147": {
+      "path": "data/manifests/v1_confirmatory/finqa_test_1147.jsonl",
+      "count": 1147,
+      "sha256": "37134cbe3a9acd284d36d9b078eeb433be898c23b20cf3f0660e704e71e4689e"
+    },
+    "gsm8k_test_1319": {
+      "path": "data/manifests/v1_confirmatory/gsm8k_test_1319.jsonl",
+      "count": 1319,
+      "sha256": "793a14758e4aa956f795ed7170ca37fbb84f62be2caaad5407c93ee6b8fe731e"
+    }
+  },
+  "finqa_isolation": {
+    "raw_train_vs_test_id_overlap": 0,
+    "raw_dev_vs_test_id_overlap": 0,
+    "train_1000_vs_dev_200_id_overlap": 0,
+    "train_1000_vs_test_id_overlap": 0,
+    "dev_200_vs_test_id_overlap": 0,
+    "train_1000_docs": 820,
+    "dev_200_docs": 151,
+    "test_1147_docs": 380,
+    "train_1000_vs_test_doc_overlap": [],
+    "dev_200_vs_test_doc_overlap": [],
+    "train_1000_vs_test_norm_question_overlap": [
+      "what percentage of the estimated purchase price is goodwill?"
+    ],
+    "dev_200_vs_test_norm_question_overlap": [
+      "what is the percent change in annual long-term debt maturities from 2018 to 2019?"
+    ],
+    "raw_train_vs_test_norm_question_overlap_count": 7
+  },
+  "gsm8k_isolation": {
+    "dev_150_vs_test_id_overlap": 0,
+    "dev_150_vs_test_norm_question_overlap": [],
+    "replay_500_vs_test_norm_question_overlap": [],
+    "raw_train_vs_test_norm_question_overlap": []
+  }
+}
