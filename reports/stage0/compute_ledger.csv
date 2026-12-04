@@ -96,3 +96,7 @@ v1_final_eval_e00,eval_e00_a9e939,Tesla_T4_Colab_Pro,100.0,0.0,pre_run_balance_9
 v1_final_eval_e00,eval_e00_a9e939,Tesla_T4_Colab_Pro,100.0,0.9300,measured_colab_pro_t4_0.79gpu_hr,2026-12-04T06:57:49Z,completed,47.69 min total; cu_before=93.97 cu_after=93.04; eval_e00 FinQA-1147 & GSM8K-1319 completed locally
 v1_final_eval_e02_s42,eval_e02_s42_a1eaa1,Tesla_T4_Colab_Pro,100.0,0.0,pre_run_balance_93.04_cu,2026-12-04T06:57:56Z,started,Pre-run: eval_e02_s42 on Colab Pro T4
 v1_final_eval_e02_s42,eval_e02_s42_a1eaa1,Tesla_T4_Colab_Pro,100.0,0.8700,measured_colab_pro_t4_0.63gpu_hr,2026-12-04T07:36:02Z,completed,37.92 min total; cu_before=93.04 cu_after=92.17; eval_e02_s42 FinQA-1147 & GSM8K-1319 completed locally
+v1_final_eval_e04_s42,eval_e04_s42_bd513e,Tesla_T4_Colab_Pro,100.0,0.0,pre_run_balance_92.17_cu,2026-12-04T07:37:08Z,started,Pre-run: eval_e04_s42 on Colab Pro T4
+v1_final_eval_e04_s42,eval_e04_s42_bd513e,Tesla_T4_Colab_Pro,100.0,1.6500,measured_colab_pro_t4_1.27gpu_hr,2026-12-04T08:53:27Z,completed,76.12 min total; cu_before=92.17 cu_after=90.52; eval_e04_s42 FinQA-1147 & GSM8K-1319 completed locally
+v1_final_eval_e04m_s42,eval_e04m_s42_3a342b,Tesla_T4_Colab_Pro,100.0,0.0,pre_run_balance_90.52_cu,2026-12-04T08:53:34Z,started,Pre-run: eval_e04m_s42 on Colab Pro T4
+v1_final_eval_e04m_s42,eval_e04m_s42_3a342b,Tesla_T4_Colab_Pro,100.0,1.6200,measured_colab_pro_t4_1.27gpu_hr,2026-12-04T10:09:44Z,completed,75.95 min total; cu_before=90.52 cu_after=88.9; eval_e04m_s42 FinQA-1147 & GSM8K-1319 completed locally
