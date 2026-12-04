@@ -1,77 +1,78 @@
-# FinReason-Lab
+# FinReason-Lab (`V1.0-final`)
 
-**Compute-Efficient and Retention-Aware Post-Training for Financial Reasoning** (`V1.0-final`)
+**Compute-Efficient and Retention-Aware Post-Training for Financial Reasoning**
 
-A controlled, reproducible research codebase studying supervised fine-tuning (answer-only `D1` vs. program-derived reasoning `D2`), frozen-initial-model KL self-distillation (`E04`), low-LR SFT (`E03`), and LoRA weight interpolation (`W0 + gamma * DeltaW`, `E05`) on `Qwen/Qwen3-1.7B` under strict free-tier GPU budgets and strict dev/test isolation.
+A controlled, reproducible research codebase studying supervised fine-tuning (answer-only `D1` vs. program-derived reasoning `D2`), frozen-initial-model forward-KL self-distillation (`E04`, `E04b`, `E04m`, `E04s`), low-LR SFT (`E03`), and LoRA weight interpolation (`W0 + gamma * DeltaW`, `E05`) on `Qwen/Qwen3-1.7B` under single-T4 GPU budgets and strict Dev/Test isolation.
 
-> **Current Project Status (Stage 0–4C.2 Dev/Validation Complete; Sealed Test Sets Untouched):**
-> - **Gate G0 & Stage 0 Rescore:** Dual strict/semantic scoring ([stage0_rescore_report.md](reports/stage0/stage0_rescore_report.md)), percentage/unit normalization, window-normalized gradient accumulation & GradScaler skip tracking, resume checkpoints, GPU-hour cost model, and P1 `merge_and_unload()` validation (`1.727x` speedup, `1.00` verdict agreement). See [p0_defect_fix_report.md](reports/stage1/p0_defect_fix_report.md).
-> - **Stage 1 Baselines & SFT (`E00–E02`) + Diagnostics (Tasks 1.1–1.4):** Detailed in [stage1_summary.md](reports/stage1/stage1_summary.md) and [stage1_diagnostics_report.md](reports/stage2_3/stage1_diagnostics_report.md).
-> - **Stage 2–3 Interventions (`E03`, `E04`, `E05`) & Joint Analysis (Tasks 2–5):** Detailed in [stage2_3_summary.md](reports/stage2_3/stage2_3_summary.md) and [pareto_finqa_vs_gsm8k.png](reports/stage2_3/pareto_finqa_vs_gsm8k.png):
->   - `E00` Base: FinQA-200 Semantic `55.5%` | GSM8K-150 Semantic `83.3%` | GSM8K-30 Thinking `86.7%`
->   - `E01` D1 SFT (`lr=5e-5`, ep2.0): FinQA `30.5%` | GSM8K `14.7%`
->   - `E02` D2 SFT (`lr=5e-5`, ep2.0): FinQA **`65.0%`** | GSM8K `28.7%` (`27/30 = 90.0%` at Thinking 2048 tok; `32/200` right-answer-wrong-reasoning traces)
->   - `E05` LoRA Interp (`gamma={0.25, 0.50, 0.75}`): Non-monotonic midpoint collapse at `gamma=0.50` (`43.0%` FinQA / `42.7%` GSM8K); `0/5` satisfy aggregate non-degradation criteria (`gamma=0.75` fallback only; `R_gsm8k = 38.4%`)
->   - `E03` D2 Low-LR SFT (`lr=2.5e-5`, ep2.0): FinQA `60.5%` | GSM8K `30.0%` (`R_gsm8k = 34.4%` — halving LR still collapses Non-Thinking math)
->   - **`E04` D2 Self-Distillation (`0.2 CE + 0.8 KL(T||S)`, `tau=1.0`, ep2.0, primary Pareto candidate):** FinQA **`60.0%`** (`R_finqa = 91.0%`) | GSM8K **`84.0%`** (`R_gsm8k = 92.8%`, `100.8%` relative accuracy ratio vs `E00`) | GSM8K-30 Thinking **`86.7%`** | MMLU-50 **`66.0%`** (`50/50` match to base)
->   - **Stage 4A/4B/4C.1 & P0 Protocol Audit:** Detailed in [stage4_summary.md](reports/stage4/stage4_summary.md), [p0_protocol_correction_report.md](reports/stage4/p0_protocol_correction_report.md), and [pareto_stage4.png](reports/stage4/pareto_stage4.png):
->     - `E04b` (`0.5 CE + 0.5 KL(T||S)`): FinQA-200 `61.0%` (`4.5%` valid DSL / `35.0%` NL / `41.5%` mixed / `19.0%` invalid DSL attempt, `R_finqa = 80.2%`) | GSM8K-150 `76.0%` (`-8.0 pp` vs `E04`, `R_gsm8k = 85.6%`)
->     - Stage 4B (`4x3` Conditioned Reasoning, n=50): `E02` remains format-locked to DSL (`50/50` attempted) under `P1` NL prompt (`68%`), while `E04b` (`56%`) and `E04` (`46%`) steer toward NL
->     - Stage 4C.1 (1,000 D2 / 72,123 tokens): Teacher-forcing conditional surprise `c_t = -log p_T(y_t | x, y_<t)` concentrates on `dsl_operator` (`12.117`) and `structure_marker` (`4.614`), vs `final_answer` (`0.746`)
-> - **Stage 4C.2 (`E04s` vs Matched `E04m`, Conditional `E04r` Skipped) & Stage 5 Handoff:** Detailed in [stage4c2_report.md](reports/stage4c2/stage4c2_report.md), [stage4c2_pareto_frontier.png](reports/stage4c2/stage4c2_pareto_frontier.png), and [stage5_frozen_protocol.md](reports/stage4c2/stage5_frozen_protocol.md):
->   - `E04s` Conflict-Aware KD (`lambda_t=0.2` if `c_t > 1.07576` else `0.8`, sample-mean `lambda=0.648848`): FinQA-200 **`62.0%`** (`100%` DSL attempt, `94.5%` valid parse, `R_finqa = 76.6%`) | GSM8K-150 **`38.0%`** (`R_gsm8k = 42.4%`) — negative result (relaxing KL on high-surprise DSL tokens triggers DSL format lock-in and `-40.67 pp` GSM8K loss vs matched `E04m`, McNemar `p=3.11e-15`).
->   - **`E04m` Matched Fixed KD (`lambda=0.648848`):** FinQA-200 **`64.0%`** (`81.5%` NL, `0.0%` valid DSL, `R_finqa = 90.1%`) | GSM8K-150 **`78.67%`** (`R_gsm8k = 87.2%`) — empirical dev Pareto point between `E04` (`60.0%/84.0%`) and `E02` (`65.0%/28.67%`).
->   - **Conditional `E04r` & Stage 5 Readiness:** Conditional `E04r` skipped, exploratory algorithm search closed; primary Stage 5 confirmatory & paired multi-seed protocol (`E00`, `E02`, `E04`) frozen in [stage5_frozen_protocol.md](reports/stage4c2/stage5_frozen_protocol.md) awaiting 6th Independent Review.
+> **V1.0 Formal Closure Complete** — Frozen protocol [`configs/v1_confirmatory_registry.json`](configs/v1_confirmatory_registry.json) (`sha256 = a3fc1151b656599fac6e181734445f23b09af256d1beab38b79cf8112064b36f`).  
+> Full analysis, 30 paired/clustered tests, and 13 publication figures (`300 DPI`): **[Final Research Report](reports/final/final_research_report.md)** | **[Statistical Analysis](reports/final/statistical_analysis.md)** | **[Limitations](reports/final/limitations.md)** | **[Reproducibility Report](reports/final/reproducibility_report.md)** | **[V2.0 Future Work Archive](docs/future_work_v2.md)**
+
+---
+
+## Headline Official Confirmatory Test Results (`FinQA-1147` & `GSM8K-1319`)
+
+Evaluated strictly post-freeze (`Non-Thinking`, greedy decoding, merged LoRA) across `1,147` official FinQA test questions (`380` document clusters, Oracle Evidence) and `1,319` official GSM8K test problems:
+
+| Model | Seed(s) | FinQA-1147 Sem (Strict) | FinQA `R` / `G` vs `E00` | GSM8K-1319 Sem (Strict) | GSM8K `R` / `G` vs `E00` | Summary |
+|---|---|---:|---:|---:|---:|---|
+| `E00` Base (`Qwen3-1.7B`) | — | 47.86% (46.03%) | — | **77.10%** (43.82%) | — | Frozen base reference (`99.91%` NL on FinQA) |
+| `E01` D1 Answer-Only SFT | 42 | 33.91% (33.91%) | 45.54% / 23.24% | 12.05% (12.05%) | 13.67% / 6.62% | Severe collapse on both tasks (`100%` answer-only) |
+| **`E02` D2 Reasoning SFT** | 42–44 (3 seeds) | **60.74% ± 0.81 pp** (`61.64 / 60.07 / 60.51`) | 78.63% / 44.31% | 20.65% ± 2.19 pp (`23.12 / 19.86 / 18.95`) | 24.84% / 6.51% | Strong FinQA gain (`+12.88 pp`), severe math degradation (`-56.46 pp`) |
+| `E03` D2 Low-LR (`2.5e-5`) | 42 | 57.89% (57.89%) | 76.14% / 41.14% | 21.68% (21.68%) | 25.76% / 7.95% | Halving LR still triggers DSL lock-in & math drop |
+| `E05` LoRA Interp (`g=0.75`) | 42 | 60.42% (60.42%) | 79.42% / 42.98% | 26.23% (26.23%) | 30.78% / 10.93% | Marginally softer drop (`+3.11 pp` vs `E02` GSM8K) |
+| `E04m` Matched KD (`0.6488`) | 42 | 57.02% (53.44%) | 87.07% / 29.43% | 72.25% (68.39%) | 85.55% / 27.48% | Tracks `E04` closely on full official test (`p = 0.939`) |
+| **`E04` Fixed KD (`lam=0.80`)** | 42–44 (3 seeds) | **57.25% ± 0.39 pp** (`56.84 / 57.28 / 57.63`) | **90.95%** / 26.31% | **73.11% ± 0.46 pp** (`73.54 / 73.16 / 72.63`) | **85.84%** / 30.24% | **`+52.46 pp` GSM8K recovery vs `E02`**; fails `-2.0 pp` FinQA NI margin (`LB <= -5.54 pp`) |
+
+- **Multi-Seed Conclusion (`42, 43, 44`)**: `E04` consistently preserves general math (`73.11% ± 0.46 pp` vs `20.65% ± 2.19 pp` for `E02`) while retaining `72.9%` of `E02`'s financial reasoning gain (`+9.39 pp` vs `+12.88 pp` over Base), forming an empirical non-dominated Pareto trade-off rather than meeting the strict `-2.00 pp` FinQA non-inferiority margin.
+- **Dev Exploratory Highlights (`FinQA-200` / `GSM8K-150`, strictly separated)**: `E04b` (`lambda=0.50`: `61.0% / 76.0%`), `E04s` conflict-aware KD (`62.0% / 38.0%`, honest negative result vs matched `E04m` `64.0% / 78.67%`, `p=3.11e-15`), Stage 4B conditioned reasoning (`4×3`), boundary-aware `<think>` audit, and `1,000`-item teacher-forcing surprise (`72,123` tokens).
+- **Compute Budget Summary**: Executed entirely on single `16 GB` Tesla T4 GPUs (`11.25 GPU-hr` Free Colab T4 + `15.76 GPU-hr` / `19.73 CU` out of `100.00 CU` Colab Pro T4; [`compute_summary.csv`](reports/final/compute_summary.csv)).
+
+---
 
 ## Repository Structure
 
 ```text
 FinReason-Lab/
-  configs/
-    stage0.yaml                       # Pinned revisions, LoRA, SFT, and Stage 0 smoke config
-    stage1_e01_d1.yaml                # Frozen Stage 1 E01 (D1 Answer-only) 2-epoch config
-    stage1_e02_d2.yaml                # Frozen Stage 1 E02 (D2 Program-derived Reasoning) 2-epoch config
-    stage2_e03_lowlr.yaml             # Frozen Stage 2 E03 (D2 Low-LR 2.5e-5) 2-epoch config
-    stage3_e04_kd.yaml                # Frozen Stage 3 E04 (D2 Self-Distillation 0.2 CE + 0.8 KL) 2-epoch config
-    stage4_e04b_kd05.yaml             # Frozen Stage 4A E04b (0.5 CE + 0.5 KL) 2-epoch config
-    stage4c2_e04s.yaml                # Frozen Stage 4C.2 E04s (c_t > 1.07576 -> 0.2 else 0.8) config
-    stage4c2_e04m.yaml                # Frozen Stage 4C.2 E04m (matched lambda=0.648848) config
-  docs/
-    research_plan_v1_final.md         # Frozen V1.0-final research protocol
-    colab_quickstart.md               # Colab GPU runbook for Stage 0 G0 validation
-    technical_walkthrough.md          # Section 16 technical walkthrough (math, shapes, code links)
+  configs/                           # Pinned stage YAML configs + frozen v1_confirmatory_registry.json
   src/finreason_lab/
-    verify.py                         # FinQA executor, DSL trace auditor, scorer ablations, strict/semantic parser
-    data.py                           # FinQA/GSM8K/MMLU/FINESSE loaders, masking, near-dup/bias audits
-    losses.py                         # Explicit masked CE, FP32 chunked forward KL, self-distillation loss
-    distill.py                        # Safe teacher forward, LoRA gamma interpolation, E05 gamma selector
-    sft.py                            # LoRA SFT / KD trainer with window accum fix, GradScaler skips & resume
-    evaluate.py                       # Dev/test guard, merge_and_unload(), .partial.jsonl resume, boundary auditor
-    retention.py                      # 2x2 learning-retention matrix, stratified/cluster bootstrap CI, McNemar
-    cost_model.py                     # GPU-hour primary compute budget projector & degradation tiers
-    cli.py                            # Unified CLI entrypoints
+    verify.py                        # FinQA executor, DSL trace auditor, 6-class style & Thinking boundary scorers
+    data.py                          # FinQA/GSM8K/MMLU/FINESSE loaders, masking, isolation checks
+    losses.py                        # Explicit masked CE, FP32 chunked forward KL, conflict-aware token weighting
+    distill.py                       # Safe teacher forward (disable_adapter), LoRA gamma interpolation
+    sft.py                           # LoRA SFT / KD trainer with window accum, GradScaler tracking & resume
+    evaluate.py                      # Split/hash guard (enforce_split_guard), merge_and_unload(), .partial.jsonl resume
+    retention.py                     # 2x2 learning-retention matrix, cluster/non-inferiority bootstrap, McNemar
+    cost_model.py                    # GPU-hour & CU budget tracker
+    cli.py                           # Unified CLI (`finreason-lab`)
   scripts/
-    run_stage0_colab.py               # Stage 0 Colab T4 runner
-    run_stage1_colab.py               # Stage 1 subprocess-isolated Colab T4 runner
-    colab_orchestrate.py              # Stage 1 Colab CLI orchestrator
-    run_task1_diagnostics.py          # Zero-GPU Stage 1 diagnostics (Tasks 1.1-1.3)
-    run_stage2_3_colab.py             # Stage 2-3 Colab T4 runner (diag_thinking, e04_smoke, E03, E04, E05)
-    colab_orchestrate_s23.py          # Stage 2-3 Colab CLI orchestrator
-    analyze_stage1.py                 # Stage 1 metrics aggregator
-    analyze_stage2_3.py               # Stage 2-3 unified metrics, DSL audit, and Pareto frontier plotter
+    freeze_v1_protocol.py            # Pre-test protocol & registry freezer
+    prepare_v1_confirmatory_tests.py # Official FinQA-1147 & GSM8K-1319 manifests + 0-overlap audit
+    build_v1_final_artifacts.py      # 0-GPU aggregator generating final JSON, CSVs, and 13 300-DPI figures
+    run_v1_final_colab.py            # Colab T4 confirmatory training & evaluation driver
+    colab_orchestrate_v1_final.py    # Heartbeat + HTTP-polled Colab orchestrator with .partial.jsonl rescue
+  experiments/
+    v1_confirmatory/                 # Complete per-item confirmatory test JSONs (11 models x FinQA-1147 & GSM8K-1319)
+    stage*/                          # Run metadata, training_log.jsonl, dev checkpoint evals (weights gitignored)
   reports/
-    stage0/                           # Stage 0 audit, rescore report, compute ledger, profile, budget
-    stage1/                           # P0 defect fix report, P1 merge benchmark, E00 baselines, Stage 1 summary
-    stage2_3/                         # Stage 1 diagnostics report, Stage 2-3 summary, metrics JSON, Pareto PNG
-    stage4/                           # P0 boundary/NL-vs-DSL audit, Stage 4A/4B/4C.1 reports, Pareto PNG
-    stage4c2/                         # Stage 4C.2 E04s vs E04m report, Pareto PNG, Stage 5 frozen protocol
-  tests/                              # 29 unit & tiny-Qwen3 integration tests
+    final/                           # Final V1.0 reports, JSON/CSV summaries, isolation audit, and figures/ (fig01-fig13)
+    stage0/ .. stage4c2/             # Stage-by-stage intermediate audits and compute_ledger.csv
+  docs/
+    research_plan_v1_final.md        # Frozen V1.0 protocol specification
+    future_work_v2.md                # Deferred V2.0 directions + V1.0 test-set consumption log
+  tests/                             # 31 CPU unit & tiny-Qwen3 integration tests
 ```
 
-## Quickstart (Local CPU Verification)
+---
+
+## Weights, Reproducibility & Quickstart
+
+- **Adapter Weights & Verification**: Binary `*.safetensors` weights are excluded by `.gitignore` to keep the Git repository lightweight; full training metadata, configs, and verified SHA-256 hashes for all `12` adapters (`11` locally verified `MATCH`, plus `E05_g075` hash verified on-VM) are documented in [`reproducibility_report.md`](reports/final/reproducibility_report.md) and [`final_confirmatory_results.json`](reports/final/final_confirmatory_results.json).
+- **Local CPU Verification & Artifact Regeneration**:
 
 ```powershell
-.venv\Scripts\python.exe -m pytest -v
-.venv\Scripts\python.exe scripts/run_task1_diagnostics.py
-.venv\Scripts\python.exe scripts/analyze_stage2_3.py
+# Run full CPU unit test suite offline (31 tests covering CE/KL/masking/LoRA/NI stats)
+$env:HF_HUB_OFFLINE="1"; .\.venv\Scripts\python.exe -m pytest -v
+
+# Regenerate all final V1.0 JSON/CSV tables and 13 publication figures (0 GPU)
+.\.venv\Scripts\python.exe scripts/build_v1_final_artifacts.py
 ```

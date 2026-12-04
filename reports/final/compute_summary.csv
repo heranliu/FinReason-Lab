@@ -1,0 +1,9 @@
+stage_bucket,hardware,tier,completed_sessions,failed_or_partial_sessions,completed_gpu_hr,failed_or_partial_gpu_hr,total_gpu_hr,measured_cu,cu_note
+Stage 0 (Prep & Smoke),CPU_only,CPU_only,1,0,0.0,0.0,0.0,0.0,Local CPU
+Stage 0 (Prep & Smoke),Tesla_T4_Colab,Free Colab T4,1,0,0.0,0.0,0.0,0.0,Free Tier ($0 / 0 CU)
+Stage 1 (E00/E01/E02 Dev),Tesla_T4_Colab,Free Colab T4,6,5,3.05,0.85,3.9,0.0,Free Tier ($0 / 0 CU)
+Stage 2-3 (E03/E04/E05 Dev),Tesla_T4_Colab,Free Colab T4,8,17,4.18,0.88,5.06,0.0,Free Tier ($0 / 0 CU)
+Stage 4 (E04b/4B/4C Dev),Tesla_T4_Colab,Free Colab T4,3,11,1.36,0.93,2.29,0.0,Free Tier ($0 / 0 CU)
+Stage 4 (E04b/4B/4C Dev),Tesla_T4_Colab_Pro,Colab Pro T4,6,3,2.37,0.87,3.24,3.71,Reconciled via colab usage diff (Stage 4B+4C.2)
+Stage 5 Confirmatory Evaluation (Test Splits),Tesla_T4_Colab_Pro,Colab Pro T4,11,4,9.47,1.55,11.02,14.16,CLI delta / Pro
+Stage 5 Confirmatory Training (Seeds 43-44),Tesla_T4_Colab_Pro,Colab Pro T4,4,0,1.5,0.0,1.5,1.81,CLI delta / Pro

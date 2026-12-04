@@ -1,0 +1,20 @@
+# FinReason-Lab V1.0 — Limitations & Scope Boundaries
+
+1. **Single Compact Base Model (`Qwen/Qwen3-1.7B`)**:
+   - All V1.0 experiments study one `1.7B`-parameter post-trained model under `FP16` LoRA (`r=16, alpha=32`). Results may not scale identically to larger models (`7B–32B+`), base pretrained checkpoints without instruction tuning, or full-parameter / BF16 training.
+2. **Oracle Evidence FinQA Setting (`gold_inds`)**:
+   - Following [research_plan_v1_final.md](file:///d:/FinReason/docs/research_plan_v1_final.md), FinQA prompts provide the annotated supporting sentences and table rows (`gold_inds`). Thus, FinQA accuracy measures numerical/DSL arithmetic synthesis under given evidence, **NOT** end-to-end multi-page SEC report retrieval, table extraction, or distractor robustness (`Context Evidence`).
+3. **General-Ability Scope (`GSM8K` vs. Full General Capabilities)**:
+   - Confirmatory out-of-domain evaluation used full `GSM8K test (1,319)`. General knowledge (`MMLU-50` Dev) and out-of-domain financial MC (`FINESSE-30` Dev) were small exploratory checks (`n=50 / 30`) rather than full confirmatory benchmarks. Preserving `GSM8K` (`73.11%` mean for `E04` vs `77.10%` Base) establishes mitigation of **non-thinking arithmetic word-problem forgetting**, **NOT** guaranteed retention across coding, dialogue, multilingual knowledge, or creative writing.
+4. **Off-Policy DSL Trace Format (`D2`) Confound**:
+   - `D2` training targets use deterministic FinQA DSL chains (`Step 0: divide(a, b) = ... <answer>...</answer>`), whereas Base `E00` solves FinQA almost entirely in natural language (`99.91%` NL on `FinQA-1147`). Consequently, `E02`'s severe GSM8K drop (`20.65%` mean vs `77.10%` Base) is tightly intertwined with **output style/format lock-in** (`100%` FinQA DSL attempt; short `<answer>`/DSL habits carried onto GSM8K, plus `<think>` boundary disruption observed in Stage 4 boundary audit), rather than pure erasure of latent mathematical knowledge (supported by `E02` reaching `90.0%` any-region accuracy vs `20.0%` final-region accuracy under `Thinking 2048` on `GSM8K-30`).
+5. **Failure to Meet the `2.0 pp` FinQA Non-Inferiority Margin**:
+   - Pre-registered `E04` (`lambda=0.80`) improves GSM8K by `+52.46 pp` over `E02` across 3 seeds, yet lags `E02` on FinQA-1147 by `-3.49 pp` mean (`-4.80 pp` s42, `-2.79 pp` s43, `-2.88 pp` s44; one-sided 95% lower bounds `-7.48 pp`, `-5.56 pp`, `-5.54 pp`, all below `-2.00 pp`). Fixed-weight off-policy self-distillation represents an **empirical Pareto trade-off**, not Pareto dominance on domain accuracy.
+6. **Negative Result of Token-Level Surprise Gating (`E04s`)**:
+   - Relaxing KL (`lambda_t=0.2` vs `0.8`) at high teacher-forcing surprise tokens (`c_t > 1.07576`) empirically collapsed Dev GSM8K (`38.00%` vs matched `E04m` `78.67%`) because `45.01%` of `dsl_operator` tokens triggered `lambda_t=0.2`. More broadly, Stage 4C.1 (`Stage 4`) showed that teacher-forcing conditional log-probabilities reflect sequence/format surprise under gold prefixes and do not directly measure causal conceptual conflict or independent teacher capability.
+7. **FP16 GradScaler Single-Step Backoffs**:
+   - Under Colab T4 FP16 mixed precision (`init_scale = 65536.0`), three runs experienced `1` skipped optimizer step (`249/250` completed optimizer steps) out of `250`: `E01 (s42)`, `E04 (s43)`, and `E04 (s44)`. All remaining `8` training runs completed `250/250`, and all `11` runs verified `base_weights_frozen_verified == True` and `reload_max_logit_diff == 0.0`.
+8. **Dev-200 Finite-Sample Calibration Noise**:
+   - `E04m` appeared to narrow the FinQA gap to `-1.00 pp` on Dev-200 (`64.0%` vs `65.0%`), but matched `E04` (`57.02%` vs `56.84%`) on `FinQA-1147` (`-4.62 pp` vs `E02`), underscoring that 200-item dev slices have `~±5–7 pp` paired uncertainty.
+9. **Official Test-Set Consumption (`V1.0 -> V2.0`)**:
+   - As documented in [future_work_v2.md](file:///d:/FinReason/docs/future_work_v2.md), `FinQA test (1,147)` and `GSM8K test (1,319)` are now unsealed for V1.0 and must not be reused as blind confirmatory test evidence in future V2.0 RL/on-policy work.
