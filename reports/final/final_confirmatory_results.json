@@ -49,6 +49,309 @@
       "multiseed_aggregation": "report_per_seed_plus_mean_sd_without_pooling_identical_test_items_across_seeds"
     }
   },
+  "id_integrity_audit": {
+    "all_checks_passed": true,
+    "confirmatory_canonical_counts": {
+      "finqa_test_unique_ids": 1147,
+      "finqa_test_unique_docs": 380,
+      "gsm8k_test_unique_ids": 1319
+    },
+    "dev_canonical_counts": {
+      "finqa_dev_unique_ids": 200,
+      "finqa_dev_unique_docs": 151,
+      "gsm8k_dev_unique_ids": 150
+    },
+    "confirmatory_models": {
+      "E00": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      },
+      "E01_s42": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      },
+      "E02_s42": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      },
+      "E02_s43": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      },
+      "E02_s44": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      },
+      "E03_s42": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      },
+      "E04_s42": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      },
+      "E04_s43": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      },
+      "E04_s44": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      },
+      "E04m_s42": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      },
+      "E05_g075_s42": {
+        "finqa_1147": {
+          "n_rows": 1147,
+          "n_unique_ids": 1147,
+          "exact_manifest_match": true,
+          "n_unique_docs": 380
+        },
+        "gsm8k_1319": {
+          "n_rows": 1319,
+          "n_unique_ids": 1319,
+          "exact_manifest_match": true
+        }
+      }
+    },
+    "dev_models": {
+      "E00": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      },
+      "E01": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      },
+      "E02": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      },
+      "E03": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      },
+      "E04": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      },
+      "E04b": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      },
+      "E04m": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      },
+      "E04s": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      },
+      "E05_g0p25": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      },
+      "E05_g0p50": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      },
+      "E05_g0p75": {
+        "finqa_200": {
+          "n_rows": 200,
+          "n_unique_ids": 200,
+          "exact_manifest_match": true,
+          "n_unique_docs": 151
+        },
+        "gsm8k_150": {
+          "n_rows": 150,
+          "n_unique_ids": 150,
+          "exact_manifest_match": true
+        }
+      }
+    }
+  },
   "confirmatory_test": {
     "split_policy": "Official FinQA test (n=1,147, 380 doc clusters) & GSM8K test (n=1,319)",
     "models": {
@@ -5258,11 +5561,15 @@
     "colab_pro_failed_or_partial_gpu_hr": 2.42,
     "colab_pro_total_gpu_hr": 15.76,
     "colab_pro_stage4_reconciled_cu": 3.71,
-    "colab_pro_v1_logged_delta_cu": 15.97,
-    "colab_pro_v1_failed_or_partial_cu": 2.27,
+    "colab_pro_v1_logged_delta_cu": 16.02,
+    "colab_pro_v1_failed_or_partial_cu": 2.32,
+    "colab_pro_delayed_settlement_cu": 0.05,
+    "colab_pro_eval_e01_implied_cu": 0.4,
+    "colab_pro_direct_row_sum_cu": 19.68,
     "colab_pro_total_cu_from_balance": 19.73,
     "colab_pro_remaining_cu": 80.27,
-    "colab_pro_logged_sum_cu": 19.68
+    "colab_pro_reconciled_sum_cu": 19.73,
+    "colab_pro_residual_cu": 0.0
   },
   "compute_buckets": [
     {
@@ -5346,7 +5653,7 @@
       "completed_gpu_hr": 9.47,
       "failed_or_partial_gpu_hr": 1.55,
       "total_gpu_hr": 11.02,
-      "measured_cu": 14.16,
+      "measured_cu": 14.21,
       "cu_note": "CLI delta / Pro"
     },
     {

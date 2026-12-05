@@ -229,6 +229,52 @@ def _extract_eval_summary(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _load_manifest_ids(rel: str) -> tuple[list[str], set[str]]:
+    ids: list[str] = []
+    docs: set[str] = set()
+    with (ROOT / rel).open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            rec = json.loads(line)
+            ids.append(str(rec["id"]))
+            if rec.get("doc_id"):
+                docs.add(str(rec["doc_id"]))
+    if len(ids) != len(set(ids)):
+        raise RuntimeError(f"Duplicate IDs in manifest {rel}: total={len(ids)}, unique={len(set(ids))}")
+    return ids, docs
+
+
+def _verify_eval_ids(
+    label: str,
+    rows: list[dict[str, Any]],
+    expected_ids: set[str],
+    expected_n: int,
+    expected_docs: int | None = None,
+) -> dict[str, Any]:
+    raw_ids = [str(r["id"]) for r in rows]
+    uniq_ids = set(raw_ids)
+    if len(raw_ids) != expected_n or len(uniq_ids) != expected_n:
+        raise RuntimeError(f"{label}: ID count/uniqueness failure (len={len(raw_ids)}, unique={len(uniq_ids)}, expected={expected_n})")
+    if uniq_ids != expected_ids:
+        missing = sorted(expected_ids - uniq_ids)[:5]
+        extra = sorted(uniq_ids - expected_ids)[:5]
+        raise RuntimeError(f"{label}: ID set mismatch vs canonical manifest (missing={missing}, extra={extra})")
+    doc_count = None
+    if expected_docs is not None:
+        doc_ids = {str(r["doc_id"]) for r in rows if r.get("doc_id")}
+        doc_count = len(doc_ids)
+        if doc_count != expected_docs:
+            raise RuntimeError(f"{label}: doc cluster count {doc_count} != expected {expected_docs}")
+    return {
+        "n_rows": len(raw_ids),
+        "n_unique_ids": len(uniq_ids),
+        "exact_manifest_match": True,
+        **({"n_unique_docs": doc_count} if doc_count is not None else {}),
+    }
+
+
 def _paired_comparison(
     base_rel: str,
     target_rel: str,
@@ -239,7 +285,11 @@ def _paired_comparison(
     t_rows = _load(target_rel)["results"]
     b_map = {str(r["id"]): r for r in b_rows}
     t_map = {str(r["id"]): r for r in t_rows}
-    common = [str(r["id"]) for r in b_rows if str(r["id"]) in t_map]
+    if len(b_rows) != len(b_map) or len(t_rows) != len(t_map):
+        raise RuntimeError(f"Duplicate IDs detected in paired inputs: {base_rel} or {target_rel}")
+    if set(b_map.keys()) != set(t_map.keys()):
+        raise RuntimeError(f"ID set mismatch in paired comparison: {base_rel} vs {target_rel}")
+    common = [str(r["id"]) for r in b_rows]
     c0 = [bool(b_map[i].get("semantic_correct", b_map[i].get("correct", False))) for i in common]
     c1 = [bool(t_map[i].get("semantic_correct", t_map[i].get("correct", False))) for i in common]
     clusters = [str(b_map[i].get("doc_id", i)) for i in common] if cluster_by_doc else None
@@ -281,6 +331,8 @@ def _summarize_compute_ledger() -> tuple[dict[str, Any], list[dict[str, Any]]]:
     pro_other_hr = 0.0
     pro_cu_logged_completed = 0.0
     pro_cu_logged_other = 0.0
+    pro_delayed_settlement_cu = 0.0
+    pro_eval_e01_implied_cu = 0.0
     pro_stage4_reconciled_cu = 0.0
 
     for idx, row in enumerate(rows):
@@ -298,10 +350,11 @@ def _summarize_compute_ledger() -> tuple[dict[str, Any], list[dict[str, Any]]]:
         m = gpu_re.search(src)
         hrs = float(m.group(1)) if m else 0.0
         cu_raw = row.get("cu_used", "0.0")
+        cu_val = 0.0
+        delayed_cu = 0.0
         try:
             cu_val = float(cu_raw)
         except (TypeError, ValueError):
-            cu_val = 0.0
             # Recover implied delta if post-run colab usage returned None but cu_before and next pre_run exist
             m_bef = re.search(r"cu_before=([0-9.]+)", notes)
             if cu_raw == "unknown_cli_unreported" and m_bef:
@@ -310,6 +363,21 @@ def _summarize_compute_ledger() -> tuple[dict[str, Any], list[dict[str, Any]]]:
                     m_nxt = re.search(r"pre_run_balance_([0-9.]+)_cu", nxt.get("cu_source", ""))
                     if m_nxt:
                         cu_val = max(0.0, round(cu_bef - float(m_nxt.group(1)), 4))
+                        pro_eval_e01_implied_cu += cu_val
+                        break
+        # Check for delayed billing settlement on failed/zero-reported Pro session (e.g. eval_e00_bc43be: 95.64 -> 95.59)
+        if hw == "Tesla_T4_Colab_Pro" and status != "completed" and cu_val == 0.0:
+            m_aft = re.search(r"cu_after=([0-9.]+)", notes)
+            if m_aft:
+                cu_aft = float(m_aft.group(1))
+                for nxt in rows[idx + 1:]:
+                    m_nxt = re.search(r"pre_run_balance_([0-9.]+)_cu", nxt.get("cu_source", ""))
+                    if m_nxt:
+                        diff = round(cu_aft - float(m_nxt.group(1)), 4)
+                        if 0.0 < diff < 0.25:
+                            delayed_cu = diff
+                            cu_val = diff
+                            pro_delayed_settlement_cu += diff
                         break
 
         is_completed = status == "completed"
@@ -382,6 +450,7 @@ def _summarize_compute_ledger() -> tuple[dict[str, Any], list[dict[str, Any]]]:
     # Note: eval_e01_s42 row had cu_after=None with pre_run 82.26 -> next pre_run 81.86 => 0.40 CU implied
     pro_cu_from_balance = round(100.0 - latest_balance, 2) if latest_balance is not None else None
     total_pro_cu_reconciled = round(pro_stage4_reconciled_cu + pro_cu_logged_completed + pro_cu_logged_other, 4)
+    direct_row_sum_cu = round(total_pro_cu_reconciled - pro_delayed_settlement_cu, 4)
 
     bucket_rows = []
     for item in stage_stats.values():
@@ -401,9 +470,13 @@ def _summarize_compute_ledger() -> tuple[dict[str, Any], list[dict[str, Any]]]:
         "colab_pro_stage4_reconciled_cu": round(pro_stage4_reconciled_cu, 2),
         "colab_pro_v1_logged_delta_cu": round(pro_cu_logged_completed + pro_cu_logged_other, 2),
         "colab_pro_v1_failed_or_partial_cu": round(pro_cu_logged_other, 2),
+        "colab_pro_delayed_settlement_cu": round(pro_delayed_settlement_cu, 2),
+        "colab_pro_eval_e01_implied_cu": round(pro_eval_e01_implied_cu, 2),
+        "colab_pro_direct_row_sum_cu": round(direct_row_sum_cu, 2),
         "colab_pro_total_cu_from_balance": pro_cu_from_balance,
         "colab_pro_remaining_cu": latest_balance,
-        "colab_pro_logged_sum_cu": total_pro_cu_reconciled,
+        "colab_pro_reconciled_sum_cu": round(total_pro_cu_reconciled, 2),
+        "colab_pro_residual_cu": round((pro_cu_from_balance or 0.0) - total_pro_cu_reconciled, 4),
     }
     return summary, bucket_rows
 
@@ -963,12 +1036,8 @@ def _generate_figures(
     # Subtract failed/partial cu from Stage 5 Eval bucket so bars partition 100.00 CU cleanly
     st5_ev_total_cu = bmap.get(("Stage 5 Confirmatory Evaluation (Test Splits)", "Tesla_T4_Colab_Pro"), {}).get("measured_cu", 0.0)
     drops_cu = compute_summary["colab_pro_v1_failed_or_partial_cu"]
-    st5_ev_clean_cu = max(0.0, st5_ev_total_cu - drops_cu)
+    st5_ev_clean_cu = max(0.0, round(st5_ev_total_cu - drops_cu, 4))
     rem_cu = compute_summary["colab_pro_remaining_cu"] or 0.0
-    # Adjust any cli_unreported delta (e.g. eval_e01_s42 gap) transparently into Stage 5 Eval if present
-    accounted = s4_cu + st5_tr_cu + st5_ev_clean_cu + drops_cu + rem_cu
-    unrep_gap = max(0.0, 100.0 - accounted)
-    st5_ev_clean_cu += unrep_gap
     cu_vals = [s4_cu, st5_tr_cu, st5_ev_clean_cu, drops_cu, rem_cu]
     cu_cols = ["#0284c7", "#7c3aed", "#059669", "#f59e0b", "#cbd5e1"]
     bars_cu = ax2.bar(np.arange(len(pro_labels)), cu_vals, 0.56, color=cu_cols)
@@ -995,6 +1064,17 @@ def main() -> None:
     registry = json.loads(reg_path.read_text(encoding="utf-8"))
     manifest = _load_manifest_index()
 
+    # Load canonical manifest ID sets for P1.5 uniqueness & set-consistency checks
+    fq_test_ids_list, fq_test_docs = _load_manifest_ids("data/manifests/v1_confirmatory/finqa_test_1147.jsonl")
+    gs_test_ids_list, _ = _load_manifest_ids("data/manifests/v1_confirmatory/gsm8k_test_1319.jsonl")
+    fq_dev_ids_list, fq_dev_docs = _load_manifest_ids("data/manifests/stage1/finqa_dev_quick_200.jsonl")
+    gs_dev_ids_list, _ = _load_manifest_ids("data/manifests/stage1/gsm8k_dev_quick_150.jsonl")
+    fq_test_ids = set(fq_test_ids_list)
+    gs_test_ids = set(gs_test_ids_list)
+    fq_dev_ids = set(fq_dev_ids_list)
+    gs_dev_ids = set(gs_dev_ids_list)
+
+    conf_id_checks: dict[str, Any] = {}
     conf_models: dict[str, Any] = {}
     for spec in CONFIRMATORY_SPECS:
         key = spec["key"]
@@ -1011,6 +1091,11 @@ def main() -> None:
                 raise RuntimeError(f"{key} {name} count mismatch: n_total={raw.get('n_total')}, len={len(raw.get('results', []))}")
             if raw.get("frozen_config_hash") != EXPECTED_REGISTRY_HASH or raw.get("expected_config_hash") != EXPECTED_REGISTRY_HASH:
                 raise RuntimeError(f"{key} {name} frozen_config_hash mismatch")
+
+        conf_id_checks[key] = {
+            "finqa_1147": _verify_eval_ids(f"{key}/finqa_test_1147", fq_raw["results"], fq_test_ids, 1147, expected_docs=len(fq_test_docs)),
+            "gsm8k_1319": _verify_eval_ids(f"{key}/gsm8k_test_1319", gs_raw["results"], gs_test_ids, 1319),
+        }
 
         fq_sum = _extract_eval_summary(fq_raw)
         gs_sum = _extract_eval_summary(gs_raw)
@@ -1198,6 +1283,43 @@ def main() -> None:
         },
     }
 
+    # Verify Dev FinQA-200 & GSM8K-150 ID uniqueness & canonical set consistency
+    dev_id_checks: dict[str, Any] = {}
+    dev_eval_paths = [
+        ("E00", "reports/stage1/e00/finqa_dev_200_zeroshot.json", "reports/stage1/e00/gsm8k_dev_150.json"),
+        ("E01", "experiments/stage1_e01_d1_seed42/evals/ep2p0_step250/finqa_dev_200.json", "experiments/stage1_e01_d1_seed42/evals/ep2p0_step250/gsm8k_dev_150.json"),
+        ("E02", "experiments/stage1_e02_d2_seed42/evals/ep2p0_step250/finqa_dev_200.json", "experiments/stage1_e02_d2_seed42/evals/ep2p0_step250/gsm8k_dev_150.json"),
+        ("E03", "experiments/stage2_e03_d2_lowlr_seed42/evals/ep2p0_step250/finqa_dev_200.json", "experiments/stage2_e03_d2_lowlr_seed42/evals/ep2p0_step250/gsm8k_dev_150.json"),
+        ("E04", "experiments/stage3_e04_kd_d2_seed42/evals/ep2p0_step250/finqa_dev_200.json", "experiments/stage3_e04_kd_d2_seed42/evals/ep2p0_step250/gsm8k_dev_150.json"),
+        ("E04b", "experiments/stage4_e04b_kd05_d2_seed42/evals/ep2p0_step250/finqa_dev_200.json", "experiments/stage4_e04b_kd05_d2_seed42/evals/ep2p0_step250/gsm8k_dev_150.json"),
+        ("E04m", "experiments/stage4c2_e04m_d2_seed42/evals/ep2p0_step250/finqa_dev_200.json", "experiments/stage4c2_e04m_d2_seed42/evals/ep2p0_step250/gsm8k_dev_150.json"),
+        ("E04s", "experiments/stage4c2_e04s_d2_seed42/evals/ep2p0_step250/finqa_dev_200.json", "experiments/stage4c2_e04s_d2_seed42/evals/ep2p0_step250/gsm8k_dev_150.json"),
+        ("E05_g0p25", "experiments/stage2_e05_interp_e02_ep2/gamma_0p25/evals/finqa_dev_200.json", "experiments/stage2_e05_interp_e02_ep2/gamma_0p25/evals/gsm8k_dev_150.json"),
+        ("E05_g0p50", "experiments/stage2_e05_interp_e02_ep2/gamma_0p50/evals/finqa_dev_200.json", "experiments/stage2_e05_interp_e02_ep2/gamma_0p50/evals/gsm8k_dev_150.json"),
+        ("E05_g0p75", "experiments/stage2_e05_interp_e02_ep2/gamma_0p75/evals/finqa_dev_200.json", "experiments/stage2_e05_interp_e02_ep2/gamma_0p75/evals/gsm8k_dev_150.json"),
+    ]
+    for dlabel, fp, gp in dev_eval_paths:
+        dev_id_checks[dlabel] = {
+            "finqa_200": _verify_eval_ids(f"{dlabel}/finqa_200", _load(fp)["results"], fq_dev_ids, 200, expected_docs=len(fq_dev_docs)),
+            "gsm8k_150": _verify_eval_ids(f"{dlabel}/gsm8k_150", _load(gp)["results"], gs_dev_ids, 150),
+        }
+
+    id_integrity_audit = {
+        "all_checks_passed": True,
+        "confirmatory_canonical_counts": {
+            "finqa_test_unique_ids": len(fq_test_ids),
+            "finqa_test_unique_docs": len(fq_test_docs),
+            "gsm8k_test_unique_ids": len(gs_test_ids),
+        },
+        "dev_canonical_counts": {
+            "finqa_dev_unique_ids": len(fq_dev_ids),
+            "finqa_dev_unique_docs": len(fq_dev_docs),
+            "gsm8k_dev_unique_ids": len(gs_dev_ids),
+        },
+        "confirmatory_models": conf_id_checks,
+        "dev_models": dev_id_checks,
+    }
+
     final_payload = {
         "status": "completed",
         "protocol_version": "finreason_v1_final_closure",
@@ -1207,6 +1329,7 @@ def main() -> None:
             "datasets": registry["datasets"],
             "statistical_protocol": registry["statistical_protocol"],
         },
+        "id_integrity_audit": id_integrity_audit,
         "confirmatory_test": {
             "split_policy": "Official FinQA test (n=1,147, 380 doc clusters) & GSM8K test (n=1,319)",
             "models": conf_models,

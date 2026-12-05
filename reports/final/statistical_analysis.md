@@ -1,7 +1,8 @@
 # FinReason-Lab V1.0 — Statistical Analysis Report
 
-> **Protocol Lock**: Computed strictly under frozen protocol [`v1_confirmatory_registry.json`](file:///d:/FinReason/configs/v1_confirmatory_registry.json) (`sha256 = a3fc1151b656599fac6e181734445f23b09af256d1beab38b79cf8112064b36f`). Machine-readable source: [`final_confirmatory_results.json`](file:///d:/FinReason/reports/final/final_confirmatory_results.json).
+> **Protocol Lock**: Computed strictly under frozen protocol [`v1_confirmatory_registry.json`](../../configs/v1_confirmatory_registry.json) (`sha256 = a3fc1151b656599fac6e181734445f23b09af256d1beab38b79cf8112064b36f`). Machine-readable source: [`final_confirmatory_results.json`](final_confirmatory_results.json).
 > **Strict Split Separation**: Official confirmatory test results (`FinQA test n=1,147`, `GSM8K test n=1,319`) and Dev exploratory results (`FinQA-200`, `GSM8K-150`, `FINESSE-30`, `MMLU-50`) are reported in completely separate tables and are never pooled.
+> **ID Uniqueness & Set Consistency**: Automated checks in [`scripts/build_v1_final_artifacts.py`](../../scripts/build_v1_final_artifacts.py) (`id_integrity_audit.all_checks_passed = true`) verified zero duplicate sample IDs and exact 1-to-1 sample ID set equivalence across all `11` confirmatory models (`1,147` unique FinQA IDs across `380` doc clusters; `1,319` unique GSM8K IDs) and all `11` Dev runs (`200` / `150` unique IDs).
 
 ---
 
@@ -15,7 +16,7 @@
 3. **2×2 Learning–Forgetting Contingency Metrics (`compute_learning_retention`)**:
    - For each trained model `M` compared paired against Base `E00`:
      - `A11` = Preserved (`E00=1, M=1`), `A10` = Forgotten (`E00=1, M=0`), `A01` = Gained (`E00=0, M=1`), `A00` = Both Wrong (`E00=0, M=0`).
-     - **Per-Item Retention Rate**: $R = A_{11} / (A_{11} + A_{10})$ (strictly distinct from Relative Accuracy Ratio $\mathrm{Acc}(M)/\mathrm{Acc}(E00)$).
+     - **Per-Item Retention Rate**: $R = A_{11} / (A_{11} + A_{10})$ (strictly distinct from Relative Accuracy Ratio $\mathrm{Acc}(M)/\mathrm{Acc}(E00)$ and from Aggregate Accuracy-Loss Recovery Ratio $[\mathrm{Acc}(\text{KD}) - \mathrm{Acc}(\text{SFT})] / [\mathrm{Acc}(\text{Base}) - \mathrm{Acc}(\text{SFT})]$).
      - **New Capability Gain Rate**: $G = A_{01} / (A_{01} + A_{00})$.
      - **Behavioral Degradation Rate**: $F = 1 - R$.
 4. **FinQA Non-Inferiority Test (`non_inferiority_bootstrap_test`)**:
@@ -60,9 +61,13 @@
 | `E04` (KD `0.80`) | GSM8K-1319 Sem | 73.54% | 73.16% | 72.63% | **73.11%** | 0.46 pp | 72.63% – 73.54% |
 | `E04` (KD `0.80`) | GSM8K-1319 Strict | 66.41% | 63.99% | 65.66% | **65.35%** | 1.24 pp | 63.99% – 66.41% |
 | `E04` (KD `0.80`) | FinQA `R` / `G` | 90.71% / 25.75% | 91.26% / 26.09% | 90.89% / 27.09% | **90.95% / 26.31%** | 0.28 / 0.70 pp | — |
-| `E04` (KD `0.80`) | GSM8K `R` | 85.64% | 86.04% | 85.84% | **85.84%** | 0.20 pp | 85.64% – 86.04% |
+| `E04` (KD `0.80`) | GSM8K `R` (vs `E00`) | 85.64% | 86.04% | 85.84% | **85.84%** | 0.20 pp | 85.64% – 86.04% |
 | **Paired `E04 - E02`** | FinQA-1147 `Delta` | -4.80 pp | -2.79 pp | -2.88 pp | **-3.49 pp** | 1.13 pp | -4.80 – -2.79 pp |
 | **Paired `E04 - E02`** | GSM8K-1319 `Delta` | +50.42 pp | +53.30 pp | +53.68 pp | **+52.46 pp** | 1.78 pp | +50.42 – +53.68 pp |
+
+**Metric Distinction (`92.9%` vs. `85.84%`)**:
+- **Aggregate accuracy-loss recovery ratio**: $52.464\,\text{pp} / 56.457\,\text{pp} = \mathbf{92.9\%}$ of `E02`'s aggregate GSM8K accuracy drop relative to `E00` (`77.10% -> 20.65%` vs `77.10% -> 73.11%`).
+- **Per-item mathematical retention rate**: $R = A_{11}/(A_{11}+A_{10}) = \mathbf{85.84\% \pm 0.20\,\text{pp}}$ across the `1,017` GSM8K test problems that `E00` answered correctly (with `14.16%` of Base-correct items still missed by `E04` and compensated in aggregate accuracy by `A01 = 85–99` newly solved problems where `E04` complied with `<answer>` formatting).
 
 ---
 
@@ -77,7 +82,7 @@ Computed independently per seed across `380` FinQA test document clusters (`10,0
 | `E04_s44` vs `E02_s44` | `-2.88 pp` | `[-6.03, +0.27] pp` | **`-5.54 pp`** | `-2.00 pp` | **FAIL (`False`)** | `6.49e-02` | `167 / 134` |
 | `E04m_s42` vs `E02_s42` | `-4.62 pp` | `[-8.03, -1.17] pp` | **`-7.48 pp`** | `-2.00 pp` | **FAIL (`False`)** | `4.08e-03` | `191 / 138` |
 
-**Interpretation**: Across all three paired seeds (`42, 43, 44`) and matched-weight `E04m`, the one-sided 95% lower bound lies strictly below `-2.00 pp` (`-5.54 pp` to `-7.48 pp`). While Seeds 43 and 44 do not reach two-sided `p < 0.05` on FinQA alone (`p = 0.0829` and `p = 0.0649`), non-significance does **not** establish equivalence; self-distillation (`E04`, `E04m`) **does not satisfy** the pre-registered `2.0 pp` non-inferiority margin against `E02`.
+**Interpretation**: Across all three paired seeds (`42, 43, 44`) and matched-weight `E04m`, the one-sided 95% lower bound lies strictly below `-2.00 pp` (`-5.54 pp` to `-7.48 pp`). While Seeds 43 and 44 do not reach two-sided `p < 0.05` on FinQA alone (`p = 0.0829` and `p = 0.0649`), non-significance does **not** establish equivalence; self-distillation (`E04`, `E04m`) **failed the pre-registered `2.0 pp` FinQA non-inferiority test** against `E02`.
 
 ---
 
@@ -125,5 +130,5 @@ Computed independently per seed across `380` FinQA test document clusters (`10,0
 
 Comparing Dev exploratory calibration (`n=200 / 150`) against the full Official Test (`n=1,147 / 1,319`) highlights finite-sample Dev variance:
 - `E04m` (`lambda = 0.6488`) scored `64.00%` on FinQA-200 Dev (`-1.00 pp` vs `E02`), outperforming `E04` (`60.00%`) by `+4.00 pp` (`95% CI [-0.50, +8.72] pp`). On the full FinQA-1147 test set, however, `E04m` (`57.02%`) and `E04_s42` (`56.84%`) are statistically indistinguishable (`+0.17 pp`, `95% CI [-2.30, +2.61] pp`, McNemar `p=0.939`), and both trail `E02_s42` (`61.64%`) by nearly `5 pp`.
-- `E04s` (Conflict-Aware KD, Stage 4C.2 Dev negative result): Dev FinQA-200 `62.00%`, Dev GSM8K-150 `38.00%` (`-40.67 pp` vs matched `E04m` `78.67%`, `p=3.11e-15`), motivating its exclusion prior to test unsealing.
-- All Dev exploratory metrics (including `FINESSE-30`, `MMLU-50`, and boundary-aware `Thinking-50/30`) are preserved cleanly under `dev_exploratory` in [`final_confirmatory_results.json`](file:///d:/FinReason/reports/final/final_confirmatory_results.json) and `split_type = dev_exploratory` in [`final_experiment_summary.csv`](file:///d:/FinReason/reports/final/final_experiment_summary.csv).
+- `E04s` (Conflict-Aware KD, Stage 4C.2 single-seed `seed=42` Dev negative result): Dev FinQA-200 `62.00%`, Dev GSM8K-150 `38.00%` (`-40.67 pp` vs matched `E04m` `78.67%`, `p=3.11e-15`), motivating its exclusion prior to test unsealing.
+- All Dev exploratory metrics (including `FINESSE-30`, `MMLU-50`, and boundary-aware `Thinking-50/30`) are preserved cleanly under `dev_exploratory` in [`final_confirmatory_results.json`](final_confirmatory_results.json) and `split_type = dev_exploratory` in [`final_experiment_summary.csv`](final_experiment_summary.csv).

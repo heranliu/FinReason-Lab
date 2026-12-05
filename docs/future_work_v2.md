@@ -30,7 +30,7 @@ V1.0 established three clean empirical facts on `Qwen/Qwen3-1.7B` under FinQA Or
 ## 3. Candidate V2.0 Research Directions (Design Archive Only)
 
 ### 3.1 Financial GRPO & RLVR (`E09` Deferred)
-- **Motivation**: Replace off-policy imitation of gold `FinQA` DSL strings (`D2`) with verifiable outcome-driven exploration starting from either base `E00` or distillation-regularized `E04` (`FinQA` train contains a `300`-item RL-reserved pool already isolated in Stage 0: `finqa_rl_reserved_300` in [research_plan_v1_final.md](docs/research_plan_v1_final.md)).
+- **Motivation**: Replace off-policy imitation of gold `FinQA` DSL strings (`D2`) with verifiable outcome-driven exploration starting from either base `E00` or distillation-regularized `E04` (`FinQA` train contains a `300`-item RL-reserved pool already isolated in Stage 0: `finqa_rl_reserved_300` in [research_plan_v1_final.md](research_plan_v1_final.md)).
 - **Core Idea**: Sample $G$ rollouts per prompt, compute verifiable binary reward $r_i \in \{0, 1\}$ via the deterministic answer/program verifier (`src/finreason_lab/verify.py`) plus strictly bounded format regularization, optimize clipped group-relative policy gradient with KL penalty $\beta\,\mathrm{KL}(\pi_\theta \,\|\, \pi_{\text{ref}})$ toward the frozen base/reference policy.
 - **Key Controls Required**: Match rollout/compute budget against continued SFT / self-distillation from the identical starting checkpoint; track group reward variance (zero-variance prompt fraction) and format reward hacking.
 - **References**:
