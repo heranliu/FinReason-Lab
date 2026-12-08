@@ -31,6 +31,12 @@ Evaluated strictly post-freeze (`Non-Thinking`, greedy decoding, merged LoRA) ac
 
 ---
 
+## Supplementary development results
+
+[Replay and GRPO development study](reports/replay_grpo_seed42/README.md) compares six models on FinQA-200 and GSM8K-150 (seed 42). It includes paired item scores and an offline check. The V1.0 confirmatory results above remain unchanged.
+
+---
+
 ## Repository Structure
 
 ```text

@@ -1,0 +1,213 @@
+{
+  "split": "dev",
+  "seed": 42,
+  "base_model": "Qwen/Qwen3-1.7B",
+  "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+  "gpu": "NVIDIA A100-PCIE-40GB",
+  "versions": {
+    "cuda": "12.8",
+    "peft": "0.22.0",
+    "torch": "2.8.0+cu128",
+    "transformers": "5.17.0"
+  },
+  "evaluation": {
+    "batch_size": 8,
+    "do_sample": false,
+    "enable_thinking": false,
+    "eval_dtype": "fp16",
+    "max_new_tokens": 512,
+    "merge_adapter": true
+  },
+  "dev_manifest_sha256": {
+    "finqa_dev_quick_200.jsonl": "6d61219fcfd69073afe0d72bc8ca636a214cfce53835f99f289441046bcd66e8",
+    "gsm8k_dev_quick_150.jsonl": "9137d04b8a725ae4c7a15e9a815047d01aacd21cd342ac0b568bc6386ada3d39"
+  },
+  "scores_sha256": "9645e1e01afadcf1f76e467d0a6d66bd8f0fd79914217d98ed6da3478b1c6d9f",
+  "training_source_sha256": "fb12467d54b7f76f913395b8aaf2631fafb1e5bf37bf5ed482ad917c6b6c6fc0",
+  "training_manifests": {
+    "e06_replay.jsonl": {
+      "count": 1000,
+      "finqa_step_counts": {
+        "1": 546,
+        "2": 287,
+        "3": 46,
+        "4": 10,
+        "5": 10,
+        "6": 1
+      },
+      "finqa_unique_pages": 753,
+      "sha256": "29dbff13782716c96fac8c5e5a1ca7d17b7dba44bf3a9b5a213a2722bcfb8573",
+      "source_counts": {
+        "finqa": 900,
+        "gsm8k": 100
+      },
+      "strict_and_semantic_targets_verified": 1000,
+      "unique_prompts": 999
+    },
+    "e09_grpo.jsonl": {
+      "count": 160,
+      "finqa_step_counts": {
+        "1": 94,
+        "2": 56,
+        "3": 8,
+        "4": 1,
+        "5": 1
+      },
+      "finqa_unique_pages": 160,
+      "sha256": "c25af2e03382a4115f69a0cff421b5601157f2bdd8ed01c4659b1efadc623941",
+      "source_counts": {
+        "finqa": 160
+      },
+      "strict_and_semantic_targets_verified": 160,
+      "unique_prompts": 160
+    }
+  },
+  "overlap_counts": {
+    "e06_finqa_vs_dev": {
+      "id": 0,
+      "page": 0,
+      "prompt": 0,
+      "question": 2
+    },
+    "e06_gsm8k_vs_dev": {
+      "id": 0,
+      "page": 0,
+      "prompt": 0,
+      "question": 0
+    },
+    "e09_vs_dev": {
+      "id": 0,
+      "page": 0,
+      "prompt": 0,
+      "question": 0
+    },
+    "e09_vs_full_d2": {
+      "id": 0,
+      "page": 0,
+      "prompt": 0,
+      "question": 0
+    }
+  },
+  "training": {
+    "E02": {
+      "manifest_sha256": "b740e3b1d3487c5b59f3f73b03201a5c84d8a8c8b92518845815a38ac5fa51fb",
+      "initial_adapter_sha256": null,
+      "configuration": {
+        "learning_rate": 5e-05,
+        "num_epochs": 2,
+        "max_seq_len": 2048,
+        "micro_batch_size": 1,
+        "grad_accum_steps": 8,
+        "lora_r": 16,
+        "lora_alpha": 32,
+        "lora_dropout": 0.0,
+        "use_kd": false
+      },
+      "adapter_sha256": "32a16fc426c2267c5cf48f52bb40392dce9cf9b39152ce51899199ddbf427700",
+      "attempted_steps": 250,
+      "completed_optimizer_steps": 250,
+      "skipped_optimizer_steps": 0,
+      "wall_time_sec": 1010.0339502878487,
+      "peak_vram_mb": 4086.45751953125,
+      "supervised_tokens_total": 72123
+    },
+    "E04": {
+      "manifest_sha256": "b740e3b1d3487c5b59f3f73b03201a5c84d8a8c8b92518845815a38ac5fa51fb",
+      "initial_adapter_sha256": null,
+      "configuration": {
+        "learning_rate": 5e-05,
+        "num_epochs": 2,
+        "max_seq_len": 2048,
+        "micro_batch_size": 1,
+        "grad_accum_steps": 8,
+        "lora_r": 16,
+        "lora_alpha": 32,
+        "lora_dropout": 0.0,
+        "use_kd": true,
+        "kd_weight": 0.8,
+        "kd_temperature": 1.0
+      },
+      "adapter_sha256": "8597760e34ad35f7b121b4ae7cce2d0343de48ec51c69679b22de12214ef6e27",
+      "attempted_steps": 250,
+      "completed_optimizer_steps": 249,
+      "skipped_optimizer_steps": 1,
+      "wall_time_sec": 1239.4438338652253,
+      "peak_vram_mb": 4809.16015625,
+      "supervised_tokens_total": 72123
+    },
+    "E06": {
+      "manifest_sha256": "29dbff13782716c96fac8c5e5a1ca7d17b7dba44bf3a9b5a213a2722bcfb8573",
+      "initial_adapter_sha256": null,
+      "configuration": {
+        "learning_rate": 5e-05,
+        "num_epochs": 2,
+        "max_seq_len": 2048,
+        "micro_batch_size": 1,
+        "grad_accum_steps": 8,
+        "lora_r": 16,
+        "lora_alpha": 32,
+        "lora_dropout": 0.0,
+        "use_kd": false
+      },
+      "adapter_sha256": "fbe0ccbc11d23215e36dc7eefd63a803f842b939308dbd6698a18b8672ce23db",
+      "attempted_steps": 250,
+      "completed_optimizer_steps": 250,
+      "skipped_optimizer_steps": 0,
+      "wall_time_sec": 994.6222194693983,
+      "peak_vram_mb": 4085.85595703125,
+      "supervised_tokens_total": 77254
+    },
+    "E04_CONT": {
+      "manifest_sha256": "c25af2e03382a4115f69a0cff421b5601157f2bdd8ed01c4659b1efadc623941",
+      "initial_adapter_sha256": "8597760e34ad35f7b121b4ae7cce2d0343de48ec51c69679b22de12214ef6e27",
+      "configuration": {
+        "learning_rate": 1e-06,
+        "num_epochs": 1,
+        "max_seq_len": 2048,
+        "micro_batch_size": 1,
+        "grad_accum_steps": 8,
+        "lora_r": 16,
+        "lora_alpha": 32,
+        "lora_dropout": 0.0,
+        "use_kd": true,
+        "kd_weight": 0.8,
+        "kd_temperature": 1.0
+      },
+      "adapter_sha256": "2faa3c01e0b6bb164d33459fcbbc335313d6b07ac7ab41d34c90e042fb18fb0d",
+      "attempted_steps": 20,
+      "completed_optimizer_steps": 20,
+      "skipped_optimizer_steps": 0,
+      "wall_time_sec": 99.51273833960295,
+      "peak_vram_mb": 4657.41650390625,
+      "supervised_tokens_total": 10975
+    },
+    "E09": {
+      "manifest_sha256": "c25af2e03382a4115f69a0cff421b5601157f2bdd8ed01c4659b1efadc623941",
+      "initial_adapter_sha256": "8597760e34ad35f7b121b4ae7cce2d0343de48ec51c69679b22de12214ef6e27",
+      "configuration": {
+        "beta": 0.04,
+        "clip_epsilon": 0.2,
+        "group_size": 4,
+        "learning_rate": 1e-06,
+        "max_new_tokens": 256,
+        "max_steps": 80,
+        "ppo_epochs": 2,
+        "prompts_per_step": 2,
+        "save_every": 10,
+        "temperature": 0.9
+      },
+      "adapter_sha256": "c406607b2240f1c82ea2e312c477e7c5b1161ee8e285adeff7e2e47429876726",
+      "attempted_steps": 80,
+      "completed_optimizer_steps": 112,
+      "skipped_optimizer_steps": 0,
+      "wall_time_sec": 2778.677226839587,
+      "peak_vram_mb": 10029.25732421875,
+      "reference_frozen": true,
+      "total_groups": 160,
+      "effective_groups": 76,
+      "rewarded": 326,
+      "generated_tokens": 90400,
+      "truncated": 32
+    }
+  }
+}
